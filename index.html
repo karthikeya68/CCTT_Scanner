@@ -1,0 +1,2806 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CCTV Scan - SADP & EasyTool IP Camera Scanner</title>
+  
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  
+  <!-- Tailwind CSS (Local Offline Copy) -->
+  <script src="tailwindcss.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            darkBg: '#0D1117',
+            darkSurface: '#161B22',
+            darkBorder: '#30363D',
+            accent: '#58A6FF',
+            success: '#3FB950',
+            danger: '#F85149',
+            warning: '#D29922',
+          },
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          animation: {
+            'pulse-fast': 'pulse 1.2s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+            'radar': 'radar-sweep 4s linear infinite',
+          },
+        }
+      }
+    }
+  </script>
+
+  <!-- External libraries (Local Offline Copies) -->
+  <!-- React & ReactDOM -->
+  <script src="react.production.min.js"></script>
+  <script src="react-dom.production.min.js"></script>
+  <!-- Babel Standalone to compile JSX in browser -->
+  <script src="babel.min.js"></script>
+  <!-- SheetJS (xlsx) for Excel Export -->
+  <script src="xlsx.full.min.js"></script>
+  <!-- jsPDF for PDF Export -->
+  <script src="jspdf.umd.min.js"></script>
+
+  <style>
+    /* Custom Scrollbar Styles for professional look */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0D1117;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #30363D;
+      border-radius: 4px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #8B949E;
+    }
+    
+    /* Radar animation */
+    @keyframes radar-sweep {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    
+    .radar-container {
+      position: relative;
+      background: radial-gradient(circle, rgba(88,166,255,0.1) 0%, rgba(13,17,23,0) 70%);
+    }
+
+    /* Table column resizing utility style */
+    .resize-handle {
+      position: absolute;
+      top: 0;
+      right: 0;
+      width: 4px;
+      height: 100%;
+      cursor: col-resize;
+      user-select: none;
+    }
+    .resize-handle:hover, .resize-handle.resizing {
+      background-color: #58A6FF;
+    }
+  </style>
+</head>
+<body class="h-full bg-darkBg text-[#C9D1D9] font-sans antialiased overflow-hidden select-none">
+  <div id="root" class="h-full flex flex-col"></div>
+  
+  <!-- Inline App JSX code to run 100% locally without CORS blockers -->
+  <script type="text/babel">
+    const { useState, useEffect, useRef, useMemo, useCallback } = React;
+
+    // --- UTILITIES & CONSTANTS ---
+    const INITIAL_MOCK_DEVICES = [
+      {
+        id: '1',
+        deviceType: 'IP Camera (Hikvision)',
+        deviceModel: 'DS-2CD2143G0-I',
+        serialNo: 'DS-2CD2143G0-I20210315AAWR123456789',
+        ipAddress: '192.168.1.64',
+        port: '8000',
+        softwareVersion: 'V5.5.80 build 200918',
+        gateway: '192.168.1.1',
+        httpPort: '80',
+        deviceSerialNo: 'DS-2CD2143G0-I',
+        subnetMask: '255.255.255.0',
+        macAddress: '84:9A:40:A1:B2:C3',
+        dspVersion: 'V7.3 build 200831',
+        bootTime: '2026-06-15 08:12:45',
+        activated: 'Yes',
+        risk: 'Low',
+        ipv6Address: 'fe80::869a:40ff:fea1:b2c3',
+        ipv6Gateway: 'fe80::1',
+        ipv6Prefix: '64',
+        dhcp: 'No',
+        protocol: 'SADP',
+        responseTime: 12,
+        lastSeen: '2026-06-15 14:35:00',
+        status: 'Online',
+      },
+      {
+        id: '2',
+        deviceType: 'NVR (Hikvision)',
+        deviceModel: 'DS-7608NI-K2',
+        serialNo: 'DS-7608NI-K220201108CCRR987654321',
+        ipAddress: '192.168.1.100',
+        port: '8000',
+        softwareVersion: 'V4.30.060 build 201113',
+        gateway: '192.168.1.1',
+        httpPort: '80',
+        deviceSerialNo: 'DS-7608NI-K2',
+        subnetMask: '255.255.255.0',
+        macAddress: '70:B3:D5:7F:E4:91',
+        dspVersion: 'V5.0 build 201025',
+        bootTime: '2026-06-12 10:05:12',
+        activated: 'Yes',
+        risk: 'None',
+        ipv6Address: 'fe80::72b3:d5ff:fe7f:e491',
+        ipv6Gateway: 'fe80::1',
+        ipv6Prefix: '64',
+        dhcp: 'No',
+        protocol: 'SADP',
+        responseTime: 5,
+        lastSeen: '2026-06-15 14:35:01',
+        status: 'Online',
+      },
+      {
+        id: '3',
+        deviceType: 'IP Camera (Dahua)',
+        deviceModel: 'DH-IPC-HFW2431S',
+        serialNo: 'DH-IPC-HFW2431S20210214DHDD33221100',
+        ipAddress: '192.168.1.65',
+        port: '37777',
+        softwareVersion: 'V2.800.0000000.8.R',
+        gateway: '192.168.1.1',
+        httpPort: '80',
+        deviceSerialNo: 'IPC-HFW2431S',
+        subnetMask: '255.255.255.0',
+        macAddress: 'BC:32:AC:4D:5E:6F',
+        dspVersion: 'V1.0 build 210115',
+        bootTime: '2026-06-15 07:30:19',
+        activated: 'Yes',
+        risk: 'Medium',
+        ipv6Address: 'fe80::be32:acff:fe4d:5e6f',
+        ipv6Gateway: 'fe80::1',
+        ipv6Prefix: '64',
+        dhcp: 'Yes',
+        protocol: 'ONVIF',
+        responseTime: 22,
+        lastSeen: '2026-06-15 14:35:02',
+        status: 'Online',
+      },
+      {
+        id: '4',
+        deviceType: 'IP Camera (Hikvision)',
+        deviceModel: 'DS-2CD1023G0-I',
+        serialNo: 'DS-2CD1023G0E20230501AAWR999888777',
+        ipAddress: '192.168.1.70',
+        port: '8000',
+        softwareVersion: 'V5.5.120 build 230415',
+        gateway: '192.168.1.1',
+        httpPort: '80',
+        deviceSerialNo: 'DS-2CD1023G0-I',
+        subnetMask: '255.255.255.0',
+        macAddress: '84:9A:40:D2:E3:F4',
+        dspVersion: 'V7.3 build 230330',
+        bootTime: 'N/A',
+        activated: 'No',
+        risk: 'High',
+        ipv6Address: '',
+        ipv6Gateway: '',
+        ipv6Prefix: '',
+        dhcp: 'No',
+        protocol: 'SADP',
+        responseTime: 35,
+        lastSeen: '2026-06-15 14:35:02',
+        status: 'Online',
+      },
+      {
+        id: '5',
+        deviceType: 'DVR (Hikvision)',
+        deviceModel: 'DS-7208HQHI-K1',
+        serialNo: 'DS-7208HQHI-K120190812CCRR112233445',
+        ipAddress: '192.168.1.10',
+        port: '8000',
+        softwareVersion: 'V4.21.000 build 190730',
+        gateway: '192.168.1.1',
+        httpPort: '80',
+        deviceSerialNo: 'DS-7208HQHI-K1',
+        subnetMask: '255.255.255.0',
+        macAddress: '00:0F:7C:1E:2F:3D',
+        dspVersion: 'V4.0 build 190625',
+        bootTime: '2026-06-10 14:22:10',
+        activated: 'Yes',
+        risk: 'High',
+        ipv6Address: 'fe80::20f:7cff:fe1e:2f3d',
+        ipv6Gateway: 'fe80::1',
+        ipv6Prefix: '64',
+        dhcp: 'No',
+        protocol: 'SADP',
+        responseTime: 18,
+        lastSeen: '2026-06-15 14:35:03',
+        status: 'Online',
+      },
+      {
+        id: '6',
+        deviceType: 'IP Camera (Hikvision)',
+        deviceModel: 'DS-2CD2083G2-I',
+        serialNo: 'DS-2CD2083G2-I20220610AAWR556677889',
+        ipAddress: '192.168.1.99',
+        port: '8000',
+        softwareVersion: 'V5.6.15 build 220512',
+        gateway: '192.168.1.1',
+        httpPort: '80',
+        deviceSerialNo: 'DS-2CD2083G2-I',
+        subnetMask: '255.255.255.0',
+        macAddress: '18:68:CB:4F:5E:6D',
+        dspVersion: 'V7.5 build 220420',
+        bootTime: '2026-06-14 23:45:00',
+        activated: 'Yes',
+        risk: 'None',
+        ipv6Address: 'fe80::1a68:cbff:fe4f:5e6d',
+        ipv6Gateway: 'fe80::1',
+        ipv6Prefix: '64',
+        dhcp: 'Yes',
+        protocol: 'RTSP',
+        responseTime: 40,
+        lastSeen: '2026-06-14 18:22:15',
+        status: 'Offline',
+      },
+      {
+        id: '7',
+        deviceType: 'Encoder (Hikvision)',
+        deviceModel: 'DS-6704HFI-SATA',
+        serialNo: 'DS-6704HFI-SATA20180405CCRR223344556',
+        ipAddress: '192.168.1.12',
+        port: '8000',
+        softwareVersion: 'V2.3.4 build 180320',
+        gateway: '192.168.1.1',
+        httpPort: '80',
+        deviceSerialNo: 'DS-6704HFI',
+        subnetMask: '255.255.255.0',
+        macAddress: '00:1A:E8:A4:B5:C6',
+        dspVersion: 'V3.2 build 180210',
+        bootTime: '2026-06-15 01:10:00',
+        activated: 'Yes',
+        risk: 'Low',
+        ipv6Address: '',
+        ipv6Gateway: '',
+        ipv6Prefix: '',
+        dhcp: 'No',
+        protocol: 'Ping',
+        responseTime: 8,
+        lastSeen: '2026-06-15 14:35:05',
+        status: 'Online',
+      },
+      {
+        id: '8',
+        deviceType: 'Decoder (Hikvision)',
+        deviceModel: 'DS-6908UDI',
+        serialNo: 'DS-6908UDI20220930AAWR887766554',
+        ipAddress: '192.168.1.15',
+        port: '8000',
+        softwareVersion: 'V3.5.0 build 220815',
+        gateway: '192.168.1.1',
+        httpPort: '80',
+        deviceSerialNo: 'DS-6908UDI',
+        subnetMask: '255.255.255.0',
+        macAddress: '00:E0:4C:68:01:23',
+        dspVersion: 'V4.2 build 220720',
+        bootTime: '2026-06-15 11:55:34',
+        activated: 'Yes',
+        risk: 'None',
+        ipv6Address: '',
+        ipv6Gateway: '',
+        ipv6Prefix: '',
+        dhcp: 'No',
+        protocol: 'ONVIF',
+        responseTime: 15,
+        lastSeen: '2026-06-15 14:35:06',
+        status: 'Online',
+      }
+    ];
+
+    const COLUMNS = [
+      { key: 'id', label: '#', defaultWidth: 50, visible: true },
+      { key: 'deviceType', label: 'Device Type', defaultWidth: 140, visible: true },
+      { key: 'deviceModel', label: 'Model', defaultWidth: 130, visible: true },
+      { key: 'serialNo', label: 'Serial No.', defaultWidth: 280, visible: true },
+      { key: 'ipAddress', label: 'IP Address', defaultWidth: 120, visible: true },
+      { key: 'port', label: 'Port', defaultWidth: 70, visible: true },
+      { key: 'softwareVersion', label: 'Software Version', defaultWidth: 180, visible: true },
+      { key: 'gateway', label: 'IPv4 Gateway', defaultWidth: 120, visible: true },
+      { key: 'httpPort', label: 'HTTP Port', defaultWidth: 80, visible: true },
+      { key: 'deviceSerialNo', label: 'Device Serial No.', defaultWidth: 150, visible: true },
+      { key: 'subnetMask', label: 'Subnet Mask', defaultWidth: 120, visible: true },
+      { key: 'macAddress', label: 'Mac Address', defaultWidth: 140, visible: true },
+      { key: 'dspVersion', label: 'DSP Version', defaultWidth: 150, visible: true },
+      { key: 'bootTime', label: 'Boot Time', defaultWidth: 150, visible: true },
+      { key: 'activated', label: 'Activated', defaultWidth: 90, visible: true },
+      { key: 'risk', label: 'Risk', defaultWidth: 80, visible: true },
+      { key: 'ipv6Address', label: 'IPv6 Address', defaultWidth: 200, visible: true },
+      { key: 'ipv6Gateway', label: 'IPv6 Gateway', defaultWidth: 180, visible: true },
+      { key: 'ipv6Prefix', label: 'IPv6 Prefix Length', defaultWidth: 130, visible: true },
+      { key: 'dhcp', label: 'DHCP', defaultWidth: 70, visible: true },
+      { key: 'protocol', label: 'Protocol', defaultWidth: 90, visible: true },
+      { key: 'responseTime', label: 'Response Time (ms)', defaultWidth: 130, visible: true },
+      { key: 'lastSeen', label: 'Last Seen', defaultWidth: 150, visible: true },
+      { key: 'status', label: 'Status', defaultWidth: 90, visible: true },
+    ];
+
+    const SCAN_LOG_SAMPLES = [
+      "Broadcasting SADP discovery request on port 37020...",
+      "Sending ONVIF WS-Discovery probe (port 3702)...",
+      "Pinging target subnet devices...",
+      "Probing RTSP ports (port 554)...",
+      "Receiving responses from 192.168.1.64 (SADP: IP Camera)...",
+      "Receiving responses from 192.168.1.100 (SADP: NVR)...",
+      "Receiving responses from 192.168.1.65 (ONVIF: IP Camera)...",
+      "Device at 192.168.1.70 detected as unactivated (SADP)...",
+      "RTSP stream endpoint discovered at 192.168.1.99...",
+      "Analyzing risk profiles of active network hosts..."
+    ];
+
+    // SVG Icon Helpers
+    function Icon({ name, className = "w-4 h-4" }) {
+      switch (name) {
+        case 'scan':
+          return (
+            <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M8.111 16.404a5.5 5.5 0 017.778 0M12 20h.01m-7.08-7.071a9 9 0 0114.14 0M6.343 17.657l-.707-.707m12.728 0l-.707.707M12 3v1m0 16v1m9-9h-1M4 12H3m15.364-6.364l-.707.707M6.343 6.343l.707.707" />
+            </svg>
+          );
+        case 'settings':
+          return (
+            <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+              <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+            </svg>
+          );
+        case 'export':
+          return (
+            <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+            </svg>
+          );
+        case 'chevron-down':
+          return (
+            <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+            </svg>
+          );
+        case 'play':
+          return (
+            <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
+              <path strokeLinecap="round" strokeLinejoin="round" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+          );
+        case 'pause':
+          return (
+            <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M10 9v6m4-6v6m7-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+          );
+        case 'filter':
+          return (
+            <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
+            </svg>
+          );
+        case 'search':
+          return (
+            <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+            </svg>
+          );
+        case 'chevron-left':
+          return (
+            <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
+            </svg>
+          );
+        case 'chevron-right':
+          return (
+            <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+            </svg>
+          );
+        case 'close':
+          return (
+            <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          );
+        case 'copy':
+          return (
+            <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M8 7v8a2 2 0 002 2h6M8 7V5a2 2 0 012-2h4.586a1 1 0 01.707.293l4.414 4.414a1 1 0 01.293.707V15a2 2 0 01-2 2h-2M8 7H6a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2v-2" />
+            </svg>
+          );
+        case 'terminal':
+          return (
+            <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+            </svg>
+          );
+        case 'info':
+          return (
+            <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+          );
+        case 'trash':
+          return (
+            <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+            </svg>
+          );
+        case 'edit':
+          return (
+            <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+            </svg>
+          );
+        case 'shield-alert':
+          return (
+            <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+            </svg>
+          );
+        case 'calculator':
+          return (
+            <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 11h.01M12 7h.01M9 11h.01M12 14h.01M15 11h.01M15 7h.01M5 19V5a2 2 0 012-2h10a2 2 0 012 2v14a2 2 0 01-2 2H7a2 2 0 01-2-2z" />
+            </svg>
+          );
+        case 'key':
+          return (
+            <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M15 7a2 2 0 012 2m-5 8a3 3 0 11-6 0 3 3 0 016 0zm6.3-2.286a10.007 10.007 0 01-1.414 1.414l-3 3a1 1 0 01-.707.293H12v-2.586a1 1 0 01.293-.707l5.644-5.644a1 1 0 111.414 1.414l-1.414 1.414z" />
+            </svg>
+          );
+        default:
+          return null;
+      }
+    }
+
+    // Main React App Component
+    function App() {
+      // --- STATE ---
+      // Subnet & Scan State
+      const [startIp, setStartIp] = useState(() => localStorage.getItem('netscan_start_ip') || '192.168.1.1');
+      const [endIp, setEndIp] = useState(() => localStorage.getItem('netscan_end_ip') || '192.168.1.254');
+      const [isScanning, setIsScanning] = useState(false);
+      const [scanProgress, setScanProgress] = useState(0);
+      const [scanDuration, setScanDuration] = useState(0); // in ms
+      const [scanStartTime, setScanStartTime] = useState(null);
+      const [consoleLogs, setConsoleLogs] = useState([]);
+      const [demoMode, setDemoMode] = useState(() => {
+        const saved = localStorage.getItem('cctv_demo_mode');
+        return saved === 'true'; // Defaults to false
+      });
+
+      const [devices, setDevices] = useState(() => {
+        const savedMode = localStorage.getItem('cctv_demo_mode') === 'true';
+        if (savedMode) {
+          return INITIAL_MOCK_DEVICES;
+        }
+        const saved = localStorage.getItem('netscan_devices');
+        return saved ? JSON.parse(saved) : [];
+      });
+
+      // History State
+      const [scanHistory, setScanHistory] = useState(() => {
+        const saved = localStorage.getItem('netscan_history');
+        return saved ? JSON.parse(saved) : [];
+      });
+
+      // Scheduler State
+      const [schedulerInterval, setSchedulerInterval] = useState(() => localStorage.getItem('netscan_interval') || 'OFF');
+      const [schedulerTimeLeft, setSchedulerTimeLeft] = useState(null);
+      const [schedulerActive, setSchedulerActive] = useState(false);
+
+      // Table Config State
+      const [sortConfig, setSortConfig] = useState({ key: 'id', direction: 'asc' });
+      const [selectedIds, setSelectedIds] = useState([]);
+      const [columnVisibility, setColumnVisibility] = useState(() => {
+        const saved = localStorage.getItem('netscan_column_visibility');
+        if (saved) return JSON.parse(saved);
+        const vis = {};
+        COLUMNS.forEach(c => vis[c.key] = c.visible);
+        return vis;
+      });
+      const [columnWidths, setColumnWidths] = useState(() => {
+        const saved = localStorage.getItem('netscan_column_widths');
+        if (saved) return JSON.parse(saved);
+        const widths = {};
+        COLUMNS.forEach(c => widths[c.key] = c.defaultWidth);
+        return widths;
+      });
+      
+      // Resizing tracking
+      const [resizingCol, setResizingCol] = useState(null);
+      const startX = useRef(0);
+      const startWidth = useRef(0);
+
+      // Search & Filter Sidebar Collapsible State
+      const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+      const [searchText, setSearchText] = useState('');
+      const [filterType, setFilterType] = useState('ALL');
+      const [filterStatus, setFilterStatus] = useState('ALL');
+      const [filterProtocol, setFilterProtocol] = useState('ALL');
+      const [filterRisk, setFilterRisk] = useState('ALL');
+      const [filterActivated, setFilterActivated] = useState('ALL');
+
+      // Pagination State
+      const [currentPage, setCurrentPage] = useState(1);
+      const [pageSize, setPageSize] = useState(25);
+
+      // Modals & Panels State
+      const [showExportModal, setShowExportModal] = useState(false);
+      const [showHistoryModal, setShowHistoryModal] = useState(false);
+      const [showSubnetCalc, setShowSubnetCalc] = useState(false);
+      const [selectedDeviceForModify, setSelectedDeviceForModify] = useState(null);
+      const [selectedDeviceForActivation, setSelectedDeviceForActivation] = useState(null);
+      
+      // Right-click Context Menu
+      const [contextMenu, setContextMenu] = useState(null);
+
+      // Toasts
+      const [toasts, setToasts] = useState([]);
+
+      // --- PERSISTENCE EFFECT ---
+      useEffect(() => {
+        localStorage.setItem('netscan_start_ip', startIp);
+      }, [startIp]);
+
+      useEffect(() => {
+        localStorage.setItem('netscan_end_ip', endIp);
+      }, [endIp]);
+
+      useEffect(() => {
+        localStorage.setItem('netscan_devices', JSON.stringify(devices));
+      }, [devices]);
+
+      useEffect(() => {
+        localStorage.setItem('netscan_history', JSON.stringify(scanHistory));
+      }, [scanHistory]);
+
+      useEffect(() => {
+        localStorage.setItem('netscan_interval', schedulerInterval);
+      }, [schedulerInterval]);
+
+      useEffect(() => {
+        localStorage.setItem('netscan_column_visibility', JSON.stringify(columnVisibility));
+      }, [columnVisibility]);
+
+      useEffect(() => {
+        localStorage.setItem('netscan_column_widths', JSON.stringify(columnWidths));
+      }, [columnWidths]);
+
+      useEffect(() => {
+        localStorage.setItem('cctv_demo_mode', demoMode);
+      }, [demoMode]);
+
+      // --- TOAST FUNCTION ---
+      const addToast = useCallback((message, type = 'info') => {
+        const id = Date.now() + Math.random().toString(36).substr(2, 5);
+        setToasts(prev => [...prev, { id, message, type }]);
+        setTimeout(() => {
+          setToasts(prev => prev.filter(t => t.id !== id));
+        }, 4000);
+      }, []);
+
+      // --- SCAN OPERATION ---
+      const handleScan = useCallback((isAuto = false) => {
+        if (isScanning) return;
+        
+        setIsScanning(true);
+        setScanProgress(0);
+        const startTime = Date.now();
+        setScanStartTime(startTime);
+        setSelectedIds([]);
+        setConsoleLogs(["Initializing network socket layer...", `Probing range: ${startIp} - ${endIp}`]);
+        
+        // Progress animation speed
+        let currentProg = 0;
+        const scanTimer = setInterval(() => {
+          currentProg += 4;
+          if (currentProg >= 92) {
+            clearInterval(scanTimer);
+          } else {
+            setScanProgress(currentProg);
+            const randomLog = SCAN_LOG_SAMPLES[Math.floor(Math.random() * SCAN_LOG_SAMPLES.length)];
+            setConsoleLogs(prev => [...prev.slice(-15), randomLog]);
+          }
+        }, 80);
+
+        // Check if PyWebView api is available for real detection
+        if (window.pywebview && window.pywebview.api && window.pywebview.api.scan_network) {
+          setConsoleLogs(prev => [...prev, "Exposed Python Socket API detected! Triggering broadcast SADP & ONVIF probes..."]);
+          
+          window.pywebview.api.scan_network(startIp, endIp)
+            .then(resultJson => {
+              const liveDevices = JSON.parse(resultJson);
+              clearInterval(scanTimer);
+              setScanProgress(100);
+              
+              setTimeout(() => {
+                setIsScanning(false);
+                const duration = Date.now() - startTime;
+                setScanDuration(duration);
+                
+                let finalDevices = [...liveDevices];
+                let toastMsg = "";
+                
+                if (finalDevices.length === 0) {
+                  if (demoMode) {
+                    // Fallback to mock data so the screen isn't empty on blank local networks
+                    finalDevices = INITIAL_MOCK_DEVICES.map(d => ({
+                      ...d,
+                      responseTime: d.status === 'Online' ? Math.floor(Math.random() * 25) + 5 : 0,
+                      lastSeen: new Date().toISOString().replace('T', ' ').substring(0, 19)
+                    }));
+                    toastMsg = "Real scan completed (No hardware found). Loading demonstration devices.";
+                    setConsoleLogs(prev => [...prev, "No physical devices replied. Loading simulation device cache."]);
+                  } else {
+                    toastMsg = "Real scan completed. No active CCTV/NVR hardware discovered on this range.";
+                    setConsoleLogs(prev => [...prev, "Scan finished. 0 physical devices discovered on the network."]);
+                  }
+                } else {
+                  toastMsg = `Live Scan Success! Discovered ${liveDevices.length} physical camera/NVR hardware on range.`;
+                  setConsoleLogs(prev => [
+                    ...prev, 
+                    `Scan complete. Exposing ${liveDevices.length} live hardware adapters:`,
+                    ...liveDevices.map(d => ` -> Live IP: ${d.ipAddress} [MAC: ${d.macAddress}] Protocol: ${d.protocol}`)
+                  ]);
+                }
+                
+                setDevices(finalDevices);
+                
+                // Add to history
+                const activeCount = finalDevices.filter(d => d.status === 'Online').length;
+                const newHistoryItem = {
+                  timestamp: new Date().toISOString().replace('T', ' ').substring(0, 19),
+                  subnet: `${startIp} - ${endIp}`,
+                  devicesFound: finalDevices.length,
+                  activeCount,
+                  duration: duration / 1000,
+                  trigger: isAuto ? 'Auto' : 'Manual'
+                };
+                setScanHistory(prev => [newHistoryItem, ...prev].slice(0, 10));
+                addToast(toastMsg, finalDevices.length === 0 && !demoMode ? 'warning' : 'success');
+              }, 400);
+            })
+            .catch(err => {
+              clearInterval(scanTimer);
+              setScanProgress(100);
+              setIsScanning(false);
+              addToast(`Socket Scan Error: ${err}`, 'danger');
+              setConsoleLogs(prev => [...prev, `Socket scan exception: ${err}`]);
+            });
+            
+        } else {
+          // Fallback to simulated scanning if running in pure browser
+          let fallbackProg = 0;
+          const fallbackTimer = setInterval(() => {
+            fallbackProg += 4;
+            setScanProgress(Math.min(fallbackProg, 100));
+            const randomLog = SCAN_LOG_SAMPLES[Math.floor(Math.random() * SCAN_LOG_SAMPLES.length)];
+            setConsoleLogs(prev => [...prev.slice(-15), randomLog]);
+            
+            if (fallbackProg >= 100) {
+              clearInterval(fallbackTimer);
+              setIsScanning(false);
+              const duration = Date.now() - startTime;
+              setScanDuration(duration);
+              
+              if (demoMode) {
+                setDevices(prev => {
+                  return INITIAL_MOCK_DEVICES.map(dev => {
+                    if (dev.id === '6') {
+                      const isOnlineNow = Math.random() > 0.8;
+                      return {
+                        ...dev,
+                        status: isOnlineNow ? 'Online' : 'Offline',
+                        responseTime: isOnlineNow ? Math.floor(Math.random() * 45) + 5 : 0,
+                        lastSeen: isOnlineNow ? new Date().toISOString().replace('T', ' ').substring(0, 19) : dev.lastSeen
+                      };
+                    }
+                    return {
+                      ...dev,
+                      responseTime: dev.status === 'Online' ? Math.floor(Math.random() * 30) + 3 : 0,
+                      lastSeen: new Date().toISOString().replace('T', ' ').substring(0, 19)
+                    };
+                  });
+                });
+
+                const activeCount = INITIAL_MOCK_DEVICES.filter(d => d.status === 'Online').length;
+                const newHistoryItem = {
+                  timestamp: new Date().toISOString().replace('T', ' ').substring(0, 19),
+                  subnet: `${startIp} - ${endIp}`,
+                  devicesFound: INITIAL_MOCK_DEVICES.length,
+                  activeCount,
+                  duration: duration / 1000,
+                  trigger: isAuto ? 'Auto' : 'Manual'
+                };
+                setScanHistory(prev => [newHistoryItem, ...prev].slice(0, 10));
+                addToast(`Simulation scan complete. Found ${INITIAL_MOCK_DEVICES.length} devices.`, 'success');
+              } else {
+                setDevices([]);
+                addToast("Real-time scan requires running the CCTV_Scan.exe desktop app.", "warning");
+                setConsoleLogs(prev => [
+                  ...prev,
+                  "WARNING: Web browser security restrictions prevent direct socket raw interface bindings.",
+                  "To perform real-time CCTV discovery on your network, please launch the compiled 'CCTV_Scan.exe' application."
+                ]);
+              }
+            }
+          }, 80);
+        }
+      }, [isScanning, startIp, endIp, devices, addToast, scanStartTime, demoMode]);
+
+      const [scanningIp, setScanningIp] = useState('');
+
+      useEffect(() => {
+        window.onScanUpdate = (percent, currentIp, logText) => {
+          setScanProgress(percent);
+          setScanningIp(currentIp);
+          if (logText) {
+            setConsoleLogs(prev => [...prev.slice(-25), logText]);
+          }
+        };
+
+        const detectSubnet = () => {
+          if (window.pywebview && window.pywebview.api && window.pywebview.api.get_initial_subnet) {
+            window.pywebview.api.get_initial_subnet().then(detectedJson => {
+              try {
+                const range = JSON.parse(detectedJson);
+                setStartIp(range.start_ip);
+                setEndIp(range.end_ip);
+                addToast(`Resolved active network range: ${range.start_ip} - ${range.end_ip}`, "info");
+                setConsoleLogs(prev => [...prev, `Auto-configured scan range: ${range.start_ip} - ${range.end_ip}`]);
+              } catch (e) {
+                console.error("Error parsing detected range json:", e);
+              }
+            });
+          }
+        };
+
+        detectSubnet();
+        window.addEventListener('pywebviewready', detectSubnet);
+
+        return () => {
+          window.onScanUpdate = null;
+          window.removeEventListener('pywebviewready', detectSubnet);
+        };
+      }, [addToast]);
+
+      const handleStopScan = useCallback(() => {
+        if (window.pywebview && window.pywebview.api && window.pywebview.api.stop_scan) {
+          window.pywebview.api.stop_scan().then(() => {
+            addToast("Scan termination requested.", "warning");
+            setConsoleLogs(prev => [...prev, "Stopping network scans..."]);
+          });
+        } else {
+          setIsScanning(false);
+          setScanProgress(100);
+          addToast("Scan stopped by user.", "warning");
+        }
+      }, [addToast]);
+
+      // --- AUTO SCAN SCHEDULER SYSTEM ---
+      const getIntervalSeconds = useCallback((val) => {
+        switch (val) {
+          case '10 min': return 10 * 60;
+          case '20 min': return 20 * 60;
+          case '30 min': return 30 * 60;
+          case '1 hr': return 60 * 60;
+          case '2 hr': return 2 * 60 * 60;
+          case '4 hr': return 4 * 60 * 60;
+          case '6 hr': return 6 * 60 * 60;
+          case '12 hr': return 12 * 60 * 60;
+          case '24 hr': return 24 * 60 * 60;
+          default: return null;
+        }
+      }, []);
+
+      useEffect(() => {
+        let timer = null;
+        if (schedulerActive && schedulerInterval !== 'OFF') {
+          const intervalSec = getIntervalSeconds(schedulerInterval);
+          if (schedulerTimeLeft === null) {
+            setSchedulerTimeLeft(intervalSec);
+          }
+
+          timer = setInterval(() => {
+            setSchedulerTimeLeft(prev => {
+              if (prev <= 1) {
+                handleScan(true);
+                return intervalSec;
+              }
+              return prev - 1;
+            });
+          }, 1000);
+        } else {
+          setSchedulerTimeLeft(null);
+        }
+        return () => { if (timer) clearInterval(timer); };
+      }, [schedulerActive, schedulerInterval, getIntervalSeconds, handleScan, schedulerTimeLeft]);
+
+      const toggleScheduler = () => {
+        if (schedulerInterval === 'OFF') {
+          addToast('Please select a scan interval first.', 'info');
+          return;
+        }
+        setSchedulerActive(!schedulerActive);
+        addToast(schedulerActive ? 'Auto-scan scheduler paused.' : 'Auto-scan scheduler active.', 'success');
+      };
+
+      const handleSchedulerIntervalChange = (val) => {
+        setSchedulerInterval(val);
+        if (val === 'OFF') {
+          setSchedulerActive(false);
+          setSchedulerTimeLeft(null);
+        } else {
+          setSchedulerTimeLeft(getIntervalSeconds(val));
+          setSchedulerActive(true);
+          addToast(`Scheduler set to auto-rescan every ${val}`, 'info');
+        }
+      };
+
+      const formatTimeLeft = (sec) => {
+        if (sec === null) return '--:--';
+        const hrs = Math.floor(sec / 3600);
+        const mins = Math.floor((sec % 3600) / 60);
+        const secs = sec % 60;
+        
+        const pad = (n) => String(n).padStart(2, '0');
+        if (hrs > 0) {
+          return `${pad(hrs)}:${pad(mins)}:${pad(secs)}`;
+        }
+        return `${pad(mins)}:${pad(secs)}`;
+      };
+
+      // --- COLUMN RESIZING ---
+      const handleMouseDown = (e, columnKey) => {
+        setResizingCol(columnKey);
+        startX.current = e.clientX;
+        startWidth.current = columnWidths[columnKey] || 100;
+        e.preventDefault();
+      };
+
+      useEffect(() => {
+        const handleMouseMove = (e) => {
+          if (!resizingCol) return;
+          const deltaX = e.clientX - startX.current;
+          const newWidth = Math.max(40, startWidth.current + deltaX);
+          setColumnWidths(prev => ({ ...prev, [resizingCol]: newWidth }));
+        };
+
+        const handleMouseUp = () => {
+          if (resizingCol) {
+            setResizingCol(null);
+          }
+        };
+
+        if (resizingCol) {
+          document.addEventListener('mousemove', handleMouseMove);
+          document.addEventListener('mouseup', handleMouseUp);
+        }
+
+        return () => {
+          document.removeEventListener('mousemove', handleMouseMove);
+          document.removeEventListener('mouseup', handleMouseUp);
+        };
+      }, [resizingCol]);
+
+      // --- SORTING ---
+      const handleSort = (key) => {
+        let direction = 'asc';
+        if (sortConfig.key === key && sortConfig.direction === 'asc') {
+          direction = 'desc';
+        }
+        setSortConfig({ key, direction });
+      };
+
+      // --- FILTER & SEARCH IMPLEMENTATION ---
+      const filteredDevices = useMemo(() => {
+        return devices.filter(dev => {
+          const query = searchText.toLowerCase().trim();
+          const matchesSearch = query === '' || 
+            dev.ipAddress.toLowerCase().includes(query) ||
+            dev.deviceType.toLowerCase().includes(query) ||
+            dev.macAddress.toLowerCase().includes(query) ||
+            dev.status.toLowerCase().includes(query) ||
+            dev.serialNo.toLowerCase().includes(query);
+
+          const matchesType = filterType === 'ALL' || dev.deviceType === filterType;
+          const matchesStatus = filterStatus === 'ALL' || dev.status === filterStatus;
+          const matchesProtocol = filterProtocol === 'ALL' || dev.protocol === filterProtocol;
+          const matchesRisk = filterRisk === 'ALL' || dev.risk === filterRisk;
+          const matchesActivated = filterActivated === 'ALL' || dev.activated === filterActivated;
+
+          return matchesSearch && matchesType && matchesStatus && matchesProtocol && matchesRisk && matchesActivated;
+        });
+      }, [devices, searchText, filterType, filterStatus, filterProtocol, filterRisk, filterActivated]);
+
+      const sortedDevices = useMemo(() => {
+        const sortable = [...filteredDevices];
+        if (sortConfig.key !== null) {
+          sortable.sort((a, b) => {
+            let valA = a[sortConfig.key];
+            let valB = b[sortConfig.key];
+
+            if (typeof valA === 'number' && typeof valB === 'number') {
+              return sortConfig.direction === 'asc' ? valA - valB : valB - valA;
+            }
+
+            valA = String(valA).toLowerCase();
+            valB = String(valB).toLowerCase();
+
+            if (valA < valB) return sortConfig.direction === 'asc' ? -1 : 1;
+            if (valA > valB) return sortConfig.direction === 'asc' ? 1 : -1;
+            return 0;
+          });
+        }
+        return sortable;
+      }, [filteredDevices, sortConfig]);
+
+      const paginatedDevices = useMemo(() => {
+        const startIndex = (currentPage - 1) * pageSize;
+        return sortedDevices.slice(startIndex, startIndex + pageSize);
+      }, [sortedDevices, currentPage, pageSize]);
+
+      const totalPages = Math.ceil(sortedDevices.length / pageSize) || 1;
+
+      // --- SELECTION ---
+      const handleSelectAll = (e) => {
+        if (e.target.checked) {
+          setSelectedIds(paginatedDevices.map(d => d.id));
+        } else {
+          setSelectedIds([]);
+        }
+      };
+
+      const handleSelectRow = (id, checked) => {
+        if (checked) {
+          setSelectedIds(prev => [...prev, id]);
+        } else {
+          setSelectedIds(prev => prev.filter(item => item !== id));
+        }
+      };
+
+      // --- CONTEXT MENU ACTIONS ---
+      const handleRowContextMenu = (e, row) => {
+        e.preventDefault();
+        setContextMenu({
+          mouseX: e.clientX,
+          mouseY: e.clientY,
+          device: row
+        });
+      };
+
+      const handleContextAction = (action) => {
+        if (!contextMenu) return;
+        const { device } = contextMenu;
+        setContextMenu(null);
+
+        switch (action) {
+          case 'browse':
+            addToast(`Opening device panel browser simulation for ${device.ipAddress}:${device.httpPort}`, 'info');
+            window.open(`http://${device.ipAddress}:${device.httpPort}`, '_blank');
+            break;
+          case 'ping':
+            addToast(`Pinging ${device.ipAddress}... Latency: ${device.status === 'Online' ? device.responseTime + 'ms' : 'Timeout'}`, 'info');
+            break;
+          case 'copy-ip':
+            navigator.clipboard.writeText(device.ipAddress);
+            addToast('IP Address copied to clipboard!', 'success');
+            break;
+          case 'copy-mac':
+            navigator.clipboard.writeText(device.macAddress);
+            addToast('MAC Address copied to clipboard!', 'success');
+            break;
+          case 'remove':
+            setDevices(prev => prev.filter(d => d.id !== device.id));
+            addToast(`Removed ${device.ipAddress} from scan cache list.`, 'warning');
+            break;
+          case 'modify':
+            setSelectedDeviceForModify(device);
+            break;
+          case 'activate':
+            if (device.activated === 'Yes') {
+              addToast('Device is already activated.', 'info');
+            } else {
+              setSelectedDeviceForActivation(device);
+            }
+            break;
+          default:
+            break;
+        }
+      };
+
+      useEffect(() => {
+        const closeMenu = () => setContextMenu(null);
+        document.addEventListener('click', closeMenu);
+        return () => document.removeEventListener('click', closeMenu);
+      }, []);
+
+      const [showColPicker, setShowColPicker] = useState(false);
+
+      const handleModifyDeviceNetwork = (modifiedData) => {
+        setDevices(prev => prev.map(dev => {
+          if (dev.id === modifiedData.id) {
+            return {
+              ...dev,
+              ipAddress: modifiedData.ipAddress,
+              port: modifiedData.port,
+              gateway: modifiedData.gateway,
+              subnetMask: modifiedData.subnetMask,
+              dhcp: modifiedData.dhcp ? 'Yes' : 'No',
+              lastSeen: new Date().toISOString().replace('T', ' ').substring(0, 19)
+            };
+          }
+          return dev;
+        }));
+        addToast(`Device ${modifiedData.serialNo} network configurations successfully updated.`, 'success');
+        setSelectedDeviceForModify(null);
+      };
+
+      const handleActivateDevice = (deviceId) => {
+        setDevices(prev => prev.map(dev => {
+          if (dev.id === deviceId) {
+            return {
+              ...dev,
+              activated: 'Yes',
+              risk: 'None',
+              lastSeen: new Date().toISOString().replace('T', ' ').substring(0, 19)
+            };
+          }
+          return dev;
+        }));
+        addToast(`Device activated successfully! Risk profile updated.`, 'success');
+        setSelectedDeviceForActivation(null);
+      };
+
+      const handleExport = (exportSettings) => {
+        setShowExportModal(false);
+        
+        let exportTargets = [];
+        if (exportSettings.scope === 'all') {
+          exportTargets = devices;
+        } else if (exportSettings.scope === 'selected') {
+          exportTargets = devices.filter(d => selectedIds.includes(d.id));
+          if (exportTargets.length === 0) {
+            addToast('No devices selected for export.', 'warning');
+            return;
+          }
+        } else {
+          exportTargets = sortedDevices;
+        }
+
+        if (!exportSettings.includeOffline) {
+          exportTargets = exportTargets.filter(d => d.status === 'Online');
+        }
+
+        const activeHeaders = COLUMNS.filter(c => columnVisibility[c.key]);
+
+        const dataRows = exportTargets.map((dev, idx) => {
+          const row = {};
+          activeHeaders.forEach(col => {
+            if (col.key === 'id') {
+              row[col.label] = idx + 1;
+            } else {
+              row[col.label] = dev[col.key];
+            }
+          });
+          return row;
+        });
+
+        const metadata = {
+          scanTime: new Date().toLocaleString(),
+          subnet: `${startIp} - ${endIp}`,
+          devicesTotal: exportTargets.length,
+          duration: `${(scanDuration/1000).toFixed(2)}s`
+        };
+
+        const saveFile = (data, extension, isBinary = false) => {
+          const defaultName = `${exportSettings.filename || 'CCTVScan_Export'}.${extension}`;
+          
+          if (window.pywebview && window.pywebview.api && window.pywebview.api.save_file_dialog) {
+            window.pywebview.api.save_file_dialog(defaultName, extension)
+              .then(selectedPath => {
+                if (!selectedPath) {
+                  addToast("Export cancelled.", "warning");
+                  return;
+                }
+                
+                let fileData = data;
+                if (!isBinary) {
+                  fileData = btoa(unescape(encodeURIComponent(data)));
+                }
+                
+                window.pywebview.api.save_file_content(selectedPath, fileData)
+                  .then(saveResult => {
+                    if (saveResult === true) {
+                      addToast(`File successfully saved to: ${selectedPath}`, "success");
+                    } else {
+                      addToast(`Error saving file: ${saveResult}`, "danger");
+                    }
+                  })
+                  .catch(err => {
+                    addToast(`Write file exception: ${err}`, "danger");
+                  });
+              })
+              .catch(err => {
+                addToast(`Save dialog exception: ${err}`, "danger");
+              });
+          } else {
+            const getMimeType = (ext) => {
+              if (ext === 'xlsx') return 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+              if (ext === 'pdf') return 'application/pdf';
+              if (ext === 'json') return 'application/json';
+              return 'text/csv;charset=utf-8;';
+            };
+            
+            let blob;
+            if (isBinary) {
+              const byteCharacters = atob(data);
+              const byteNumbers = new Array(byteCharacters.length);
+              for (let i = 0; i < byteCharacters.length; i++) {
+                byteNumbers[i] = byteCharacters.charCodeAt(i);
+              }
+              const byteArray = new Uint8Array(byteNumbers);
+              blob = new Blob([byteArray], { type: getMimeType(extension) });
+            } else {
+              blob = new Blob([data], { type: getMimeType(extension) });
+            }
+              
+            const link = document.createElement("a");
+            link.href = URL.createObjectURL(blob);
+            link.setAttribute("download", defaultName);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            addToast(`Report downloaded as ${defaultName}`, "success");
+          }
+        };
+
+        if (exportSettings.format === 'CSV') {
+          let csvContent = "";
+          if (exportSettings.includeMetadata) {
+            csvContent += `Scan Metadata\n`;
+            csvContent += `Scan Time,${metadata.scanTime}\n`;
+            csvContent += `Subnet Target,${metadata.subnet}\n`;
+            csvContent += `Devices Found,${metadata.devicesTotal}\n`;
+            csvContent += `Duration,${metadata.duration}\n\n`;
+          }
+
+          if (exportSettings.includeHeaders) {
+            csvContent += activeHeaders.map(h => `"${h.label}"`).join(",") + "\n";
+          }
+
+          dataRows.forEach(row => {
+            csvContent += activeHeaders.map(h => `"${row[h.label] || ''}"`).join(",") + "\n";
+          });
+
+          saveFile(csvContent, 'csv', false);
+
+        } else if (exportSettings.format === 'JSON') {
+          const exportObject = exportSettings.includeMetadata 
+            ? { metadata, devices: exportTargets } 
+            : exportTargets;
+
+          saveFile(JSON.stringify(exportObject, null, 2), 'json', false);
+
+        } else if (exportSettings.format === 'Excel') {
+          try {
+            const wb = XLSX.utils.book_new();
+            let sheetData = [];
+            
+            if (exportSettings.includeMetadata) {
+              sheetData.push(["CCTV Scan Security Report"]);
+              sheetData.push(["Scan Time", metadata.scanTime]);
+              sheetData.push(["Subnet Target", metadata.subnet]);
+              sheetData.push(["Total Online Devices", metadata.devicesTotal]);
+              sheetData.push(["Scan Duration", metadata.duration]);
+              sheetData.push([]);
+            }
+
+            const headers = activeHeaders.map(h => h.label);
+            if (exportSettings.includeHeaders) {
+              sheetData.push(headers);
+            }
+
+            dataRows.forEach(row => {
+              const rowArr = activeHeaders.map(h => row[h.label] ?? '');
+              sheetData.push(rowArr);
+            });
+
+            const ws = XLSX.utils.aoa_to_sheet(sheetData);
+            XLSX.utils.book_append_sheet(wb, ws, "Active Devices");
+            
+            // Excel write base64 format for safe file Dialog transfers
+            const excelBase64 = XLSX.write(wb, { bookType: 'xlsx', type: 'base64' });
+            saveFile(excelBase64, 'xlsx', true);
+          } catch (err) {
+            addToast("SheetJS export failure: " + err.message, "danger");
+          }
+
+        } else if (exportSettings.format === 'PDF') {
+          try {
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF('l', 'pt', 'a4');
+            
+            doc.setFillColor(13, 17, 23);
+            doc.rect(0, 0, 842, 595, 'F');
+            
+            doc.setTextColor(88, 166, 255);
+            doc.setFontSize(22);
+            doc.setFont("helvetica", "bold");
+            doc.text("CCTV SCAN - SECURITY DEVICE DISCOVERY", 40, 50);
+
+            doc.setTextColor(139, 148, 158);
+            doc.setFontSize(10);
+            doc.setFont("helvetica", "normal");
+            doc.text(`Scan Time: ${metadata.scanTime}  |  Target Subnet: ${metadata.subnet}  |  Total Devices: ${metadata.devicesTotal}  |  Scan Duration: ${metadata.duration}`, 40, 75);
+            
+            let y = 100;
+            doc.setFillColor(22, 27, 34);
+            doc.rect(40, y, 762, 25, 'F');
+            
+            doc.setTextColor(255, 255, 255);
+            doc.setFontSize(9);
+            doc.setFont("helvetica", "bold");
+            
+            const colsToPrint = activeHeaders.slice(0, 7);
+            let xOffset = 40;
+            const colWidth = 105;
+            
+            colsToPrint.forEach(col => {
+              doc.text(col.label, xOffset + 5, y + 16);
+              xOffset += colWidth;
+            });
+            
+            y += 25;
+            
+            exportTargets.forEach((dev, index) => {
+              if (y > 520) {
+                doc.addPage();
+                doc.setFillColor(13, 17, 23);
+                doc.rect(0, 0, 842, 595, 'F');
+                y = 50;
+                doc.setFillColor(22, 27, 34);
+                doc.rect(40, y, 762, 25, 'F');
+                doc.setTextColor(255, 255, 255);
+                doc.setFont("helvetica", "bold");
+                let xOffsetNext = 40;
+                colsToPrint.forEach(col => {
+                  doc.text(col.label, xOffsetNext + 5, y + 16);
+                  xOffsetNext += colWidth;
+                });
+                y += 25;
+              }
+              
+              if (dev.status === 'Offline') {
+                doc.setFillColor(45, 15, 15);
+              } else if (dev.risk === 'High') {
+                doc.setFillColor(50, 40, 15);
+              } else {
+                doc.setFillColor(16, 27, 20);
+              }
+              doc.rect(40, y, 762, 22, 'F');
+              
+              doc.setTextColor(201, 209, 217);
+              doc.setFont("courier", "normal");
+              doc.setFontSize(8);
+              
+              let rxOffset = 40;
+              
+              doc.text(String(index + 1), rxOffset + 5, y + 14);
+              doc.text(String(dev.deviceType), rxOffset + colWidth + 5, y + 14);
+              doc.text(String(dev.deviceModel || 'N/A'), rxOffset + (colWidth * 2) + 5, y + 14);
+              doc.text(String(dev.ipAddress), rxOffset + (colWidth * 3) + 5, y + 14);
+              doc.text(String(dev.port), rxOffset + (colWidth * 4) + 5, y + 14);
+              doc.text(String(dev.softwareVersion.substring(0, 18)), rxOffset + (colWidth * 5) + 5, y + 14);
+              doc.text(String(dev.gateway), rxOffset + (colWidth * 6) + 5, y + 14);
+              
+              y += 22;
+            });
+
+            const pdfBase64 = doc.output('datauristring');
+            saveFile(pdfBase64, 'pdf', true);
+          } catch (err) {
+            addToast("jsPDF library error: " + err.message, "danger");
+          }
+        }
+      };
+
+      const activeCount = useMemo(() => devices.filter(d => d.status === 'Online').length, [devices]);
+      const offlineCount = useMemo(() => devices.filter(d => d.status === 'Offline').length, [devices]);
+      const highRiskCount = useMemo(() => devices.filter(d => d.risk === 'High').length, [devices]);
+
+      return (
+        <div className="flex flex-col h-screen bg-darkBg text-[#C9D1D9] font-sans">
+          
+          {/* --- TOP NAVBAR --- */}
+          <header className="flex items-center justify-between px-6 py-3 border-b border-darkBorder bg-darkSurface h-16 shrink-0">
+            <div className="flex items-center gap-3">
+              <div className="relative">
+                <div className="w-9 h-9 rounded bg-[#58A6FF]/10 border border-accent flex items-center justify-center text-accent">
+                  <Icon name="scan" className="w-5 h-5 animate-pulse-fast" />
+                </div>
+                {schedulerActive && (
+                  <span className="absolute -top-0.5 -right-0.5 flex h-2.5 w-2.5">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-success opacity-75"></span>
+                    <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-success"></span>
+                  </span>
+                )}
+              </div>
+              <div>
+                <h1 className="text-md font-bold tracking-tight text-white flex items-center gap-1.5">
+                  CCTV Scan
+                  <span className="text-[9px] bg-accent/20 text-accent font-mono py-0.5 px-1.5 rounded uppercase border border-accent/30 font-medium">SADP v2.4</span>
+                </h1>
+                <p className="text-[10px] text-gray-400 -mt-0.5">Active Devices Security Audit Protocol</p>
+              </div>
+            </div>
+
+            {/* Navbar Controls */}
+            <div className="flex items-center gap-4 animate-fade-in">
+              
+              {/* Start IP Input */}
+              <div className="flex items-center bg-darkBg rounded border border-darkBorder pl-2 pr-1 py-1 h-9">
+                <span className="text-[10px] text-gray-500 font-mono uppercase mr-2">Start IP</span>
+                <input
+                  type="text"
+                  value={startIp}
+                  onChange={(e) => setStartIp(e.target.value)}
+                  className="bg-transparent font-mono text-xs text-accent focus:outline-none w-28"
+                  placeholder="e.g. 192.168.1.1"
+                />
+              </div>
+
+              {/* End IP Input */}
+              <div className="flex items-center bg-darkBg rounded border border-darkBorder pl-2 pr-1 py-1 h-9">
+                <span className="text-[10px] text-gray-500 font-mono uppercase mr-2">End IP</span>
+                <input
+                  type="text"
+                  value={endIp}
+                  onChange={(e) => setEndIp(e.target.value)}
+                  className="bg-transparent font-mono text-xs text-accent focus:outline-none w-28"
+                  placeholder="e.g. 192.168.1.254"
+                />
+              </div>
+
+              {/* Action Buttons */}
+              <div className="flex items-center gap-1.5">
+                <button
+                  onClick={() => handleScan(false)}
+                  disabled={isScanning}
+                  className={`flex items-center gap-2 px-4 py-1.5 h-9 rounded text-sm font-semibold transition-all ${
+                    isScanning 
+                      ? 'bg-accent/10 border border-accent/20 text-accent/70 cursor-not-allowed' 
+                      : 'bg-accent text-darkBg hover:bg-opacity-90 active:scale-95 shadow shadow-accent/20'
+                  }`}
+                >
+                  <Icon name="scan" className={`w-4 h-4 ${isScanning ? 'animate-spin' : ''}`} />
+                  {isScanning ? 'Scanning...' : 'Scan Now'}
+                </button>
+                {isScanning && (
+                  <button
+                    onClick={handleStopScan}
+                    className="flex items-center gap-2 px-3.5 py-1.5 h-9 rounded text-sm font-semibold bg-danger text-white hover:bg-opacity-90 active:scale-95 border border-danger/40 transition-all cursor-pointer"
+                  >
+                    <Icon name="close" className="w-4 h-4" />
+                    Stop
+                  </button>
+                )}
+              </div>
+
+              <div className="w-[1px] h-6 bg-darkBorder"></div>
+
+              {/* Scheduler Controls */}
+              <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1 bg-darkBg border border-darkBorder rounded px-2 py-1 h-9">
+                  <span className="text-[10px] text-gray-500 uppercase mr-1">Auto-Scan</span>
+                  <select
+                    value={schedulerInterval}
+                    onChange={(e) => handleSchedulerIntervalChange(e.target.value)}
+                    className="bg-transparent text-xs text-white focus:outline-none pr-2"
+                  >
+                    <option value="OFF" className="bg-darkSurface">Disabled</option>
+                    <option value="10 min" className="bg-darkSurface">10 Min</option>
+                    <option value="20 min" className="bg-darkSurface">20 Min</option>
+                    <option value="30 min" className="bg-darkSurface">30 Min</option>
+                    <option value="1 hr" className="bg-darkSurface">1 Hour</option>
+                    <option value="2 hr" className="bg-darkSurface">2 Hour</option>
+                    <option value="4 hr" className="bg-darkSurface">4 Hour</option>
+                    <option value="6 hr" className="bg-darkSurface">6 Hour</option>
+                    <option value="12 hr" className="bg-darkSurface">12 Hour</option>
+                    <option value="24 hr" className="bg-darkSurface">24 Hour (1d)</option>
+                  </select>
+                </div>
+
+                <button
+                  onClick={toggleScheduler}
+                  disabled={schedulerInterval === 'OFF'}
+                  className={`p-2 rounded h-9 w-9 flex items-center justify-center border transition-all ${
+                    schedulerInterval === 'OFF'
+                      ? 'border-darkBorder bg-darkSurface/30 text-gray-600 cursor-not-allowed'
+                      : schedulerActive
+                        ? 'border-success/30 bg-success/10 text-success hover:bg-success/20'
+                        : 'border-darkBorder bg-darkSurface text-gray-400 hover:text-white hover:border-gray-600'
+                  }`}
+                  title={schedulerActive ? "Pause Auto-scan" : "Resume Auto-scan"}
+                >
+                  <Icon name={schedulerActive ? "pause" : "play"} className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="w-[1px] h-6 bg-darkBorder"></div>
+
+              {/* Extra utility menu items */}
+              <div className="flex items-center gap-1.5">
+                <button
+                  onClick={() => setShowSubnetCalc(true)}
+                  className="p-2 text-gray-400 hover:text-white rounded border border-darkBorder bg-darkSurface hover:bg-darkBorder/40"
+                  title="Subnet Range Calculator"
+                >
+                  <Icon name="calculator" className="w-4 h-4" />
+                </button>
+                <button
+                  onClick={() => setShowHistoryModal(true)}
+                  className="p-2 text-gray-400 hover:text-white rounded border border-darkBorder bg-darkSurface hover:bg-darkBorder/40"
+                  title="Scan History & Terminal Logs"
+                >
+                  <Icon name="terminal" className="w-4 h-4" />
+                </button>
+                <button
+                  onClick={() => setShowExportModal(true)}
+                  className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-white rounded border border-darkBorder bg-darkSurface hover:bg-darkBorder hover:border-gray-500 font-semibold"
+                >
+                  <Icon name="export" className="w-3.5 h-3.5" />
+                  Export
+                </button>
+              </div>
+            </div>
+          </header>
+
+          {/* --- MAIN CORE PANEL --- */}
+          <div className="flex flex-1 overflow-hidden">
+            
+            {/* --- LEFT SIDEBAR --- */}
+            <aside className={`border-r border-darkBorder bg-darkSurface flex flex-col transition-all duration-300 ${sidebarCollapsed ? 'w-12' : 'w-64'} shrink-0`}>
+              <div className="flex items-center justify-between px-4 py-3 border-b border-darkBorder shrink-0">
+                {!sidebarCollapsed && <span className="text-xs font-bold uppercase tracking-wider text-gray-400 flex items-center gap-2"><Icon name="filter" className="w-3.5 h-3.5 text-accent" /> Security Filters</span>}
+                <button 
+                  onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
+                  className="p-1 rounded text-gray-400 hover:text-white hover:bg-darkBorder/40 ml-auto"
+                >
+                  <Icon name={sidebarCollapsed ? "chevron-right" : "chevron-left"} className="w-4 h-4" />
+                </button>
+              </div>
+
+              {!sidebarCollapsed ? (
+                <div className="flex-1 overflow-y-auto p-4 space-y-5">
+                  
+                  {/* Demo Mode Toggle */}
+                  <div className="space-y-2 p-3 bg-darkBg/30 rounded border border-darkBorder/40">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-bold text-gray-300 uppercase tracking-wider">Demo / Simulation Mode</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const newMode = !demoMode;
+                          setDemoMode(newMode);
+                          setDevices(newMode ? INITIAL_MOCK_DEVICES : []);
+                          addToast(newMode ? "Demo mode enabled. Loaded mock devices." : "Demo mode disabled. Scanner cache cleared.", "info");
+                        }}
+                        className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none ${
+                          demoMode ? 'bg-accent' : 'bg-darkBg border-darkBorder'
+                        }`}
+                      >
+                        <span
+                          className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ${
+                            demoMode ? 'translate-x-4' : 'translate-x-0'
+                          }`}
+                        />
+                      </button>
+                    </div>
+                    <p className="text-[9px] text-gray-500 leading-normal">
+                      {demoMode 
+                        ? "Displaying simulated devices for dashboard preview." 
+                        : "Active hardware scan mode. Displays physical devices."}
+                    </p>
+                  </div>
+
+                  <hr className="border-darkBorder" />
+
+                  {/* Device Type Selector */}
+                  <div className="space-y-1.5">
+                    <label className="text-[11px] font-bold text-gray-400 uppercase tracking-wider">Device Type</label>
+                    <div className="grid grid-cols-1 gap-1">
+                      {['ALL', 'IP Camera', 'NVR', 'DVR', 'Encoder', 'Decoder'].map((t) => (
+                        <button
+                          key={t}
+                          onClick={() => { setFilterType(t); setCurrentPage(1); }}
+                          className={`text-left text-xs px-2.5 py-1.5 rounded border font-medium flex justify-between items-center ${
+                            filterType === t 
+                              ? 'bg-accent/10 border-accent/50 text-accent font-semibold' 
+                              : 'border-transparent text-gray-400 hover:text-white hover:bg-darkBg/50'
+                          }`}
+                        >
+                          <span>{t}</span>
+                          <span className="text-[10px] font-mono text-gray-500">
+                            {t === 'ALL' ? devices.length : devices.filter(d => d.deviceType === t).length}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <hr className="border-darkBorder" />
+
+                  {/* Connection Status */}
+                  <div className="space-y-1.5">
+                    <label className="text-[11px] font-bold text-gray-400 uppercase tracking-wider">Connection Status</label>
+                    <div className="grid grid-cols-1 gap-1">
+                      {['ALL', 'Online', 'Offline'].map((s) => (
+                        <button
+                          key={s}
+                          onClick={() => { setFilterStatus(s); setCurrentPage(1); }}
+                          className={`text-left text-xs px-2.5 py-1.5 rounded border font-medium flex justify-between items-center ${
+                            filterStatus === s 
+                              ? 'bg-accent/10 border-accent/50 text-accent font-semibold' 
+                              : 'border-transparent text-gray-400 hover:text-white hover:bg-darkBg/50'
+                          }`}
+                        >
+                          <span className="flex items-center gap-1.5">
+                            {s === 'Online' && <span className="w-2 h-2 rounded-full bg-success"></span>}
+                            {s === 'Offline' && <span className="w-2 h-2 rounded-full bg-danger"></span>}
+                            {s}
+                          </span>
+                          <span className="text-[10px] font-mono text-gray-500">
+                            {s === 'ALL' ? devices.length : devices.filter(d => d.status === s).length}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <hr className="border-darkBorder" />
+
+                  {/* Protocol Filter */}
+                  <div className="space-y-1.5">
+                    <label className="text-[11px] font-bold text-gray-400 uppercase tracking-wider">Protocol</label>
+                    <div className="grid grid-cols-1 gap-1">
+                      {['ALL', 'SADP', 'ONVIF', 'RTSP', 'Ping'].map((pr) => (
+                        <button
+                          key={pr}
+                          onClick={() => { setFilterProtocol(pr); setCurrentPage(1); }}
+                          className={`text-left text-xs px-2.5 py-1.5 rounded border font-medium flex justify-between items-center ${
+                            filterProtocol === pr 
+                              ? 'bg-accent/10 border-accent/50 text-accent font-semibold' 
+                              : 'border-transparent text-gray-400 hover:text-white hover:bg-darkBg/50'
+                          }`}
+                        >
+                          <span>{pr}</span>
+                          <span className="text-[10px] font-mono text-gray-500">
+                            {pr === 'ALL' ? devices.length : devices.filter(d => d.protocol === pr).length}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <hr className="border-darkBorder" />
+
+                  {/* Security Risk */}
+                  <div className="space-y-1.5">
+                    <label className="text-[11px] font-bold text-gray-400 uppercase tracking-wider">Security Risk</label>
+                    <div className="grid grid-cols-1 gap-1">
+                      {['ALL', 'High', 'Medium', 'Low', 'None'].map((r) => (
+                        <button
+                          key={r}
+                          onClick={() => { setFilterRisk(r); setCurrentPage(1); }}
+                          className={`text-left text-xs px-2.5 py-1.5 rounded border font-medium flex justify-between items-center ${
+                            filterRisk === r 
+                              ? 'bg-accent/10 border-accent/50 text-accent font-semibold' 
+                              : 'border-transparent text-gray-400 hover:text-white hover:bg-darkBg/50'
+                          }`}
+                        >
+                          <span className="flex items-center gap-1.5">
+                            {r === 'High' && <span className="px-1 text-[10px] font-bold bg-danger/10 border border-danger/30 text-danger rounded">High</span>}
+                            {r === 'Medium' && <span className="px-1 text-[10px] font-bold bg-warning/10 border border-warning/30 text-warning rounded">Med</span>}
+                            {r === 'Low' && <span className="px-1 text-[10px] font-bold bg-accent/10 border border-accent/30 text-accent rounded">Low</span>}
+                            {r === 'None' && <span className="px-1 text-[10px] font-bold bg-gray-600/10 border border-gray-600/30 text-gray-400 rounded">None</span>}
+                            {r === 'ALL' && 'All Risks'}
+                          </span>
+                          <span className="text-[10px] font-mono text-gray-500">
+                            {r === 'ALL' ? devices.length : devices.filter(d => d.risk === r).length}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <hr className="border-darkBorder" />
+
+                  {/* Activation Status */}
+                  <div className="space-y-1.5">
+                    <label className="text-[11px] font-bold text-gray-400 uppercase tracking-wider">Activation Status</label>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {['ALL', 'Yes', 'No'].map((act) => (
+                        <button
+                          key={act}
+                          onClick={() => { setFilterActivated(act); setCurrentPage(1); }}
+                          className={`text-center text-xs py-1.5 rounded border font-medium ${
+                            filterActivated === act
+                              ? 'bg-accent/10 border-accent/50 text-accent font-semibold'
+                              : 'border-transparent text-gray-400 hover:text-white hover:bg-darkBg/50'
+                          }`}
+                        >
+                          {act === 'ALL' ? 'All' : act === 'Yes' ? 'Activated' : 'Inactive'}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                </div>
+              ) : (
+                <div className="flex-1 flex flex-col items-center py-6 space-y-6">
+                  <div className="group relative">
+                    <button onClick={() => {setFilterStatus('ALL'); setSidebarCollapsed(false);}} className="p-2 text-accent rounded bg-accent/10">
+                      <span className="w-2.5 h-2.5 rounded-full bg-success block"></span>
+                    </button>
+                    <span className="absolute left-10 top-1.5 bg-darkBg text-xs border border-darkBorder py-0.5 px-2 rounded hidden group-hover:block whitespace-nowrap z-50">Filter Online</span>
+                  </div>
+                  <div className="group relative">
+                    <button onClick={() => {setFilterActivated('No'); setSidebarCollapsed(false);}} className="p-2 text-danger rounded bg-danger/10">
+                      <Icon name="shield-alert" className="w-4 h-4 text-danger" />
+                    </button>
+                    <span className="absolute left-10 top-1.5 bg-darkBg text-xs border border-darkBorder py-0.5 px-2 rounded hidden group-hover:block whitespace-nowrap z-50">Unactivated Devices</span>
+                  </div>
+                </div>
+              )}
+            </aside>
+
+            {/* --- MAIN TABLE PANEL --- */}
+            <main className="flex-1 flex flex-col min-w-0 bg-darkBg relative">
+
+              {isScanning && (
+                <div className="flex items-center justify-between px-4 py-1.5 bg-darkSurface border-b border-darkBorder font-mono text-[10px] shrink-0 z-20">
+                  <div className="flex items-center gap-2">
+                    <span className="w-2 h-2 rounded-full bg-accent animate-ping shrink-0"></span>
+                    <span className="text-gray-400 font-sans uppercase">Probing IP Target:</span>
+                    <strong className="text-accent text-xs">{scanningIp || 'Initializing local ports...'}</strong>
+                  </div>
+                  <div className="text-gray-400 flex items-center gap-3">
+                    <span>Progress: <strong className="text-white">{scanProgress}%</strong></span>
+                    <div className="w-24 h-1.5 bg-darkBg rounded overflow-hidden border border-darkBorder">
+                      <div className="h-full bg-accent transition-all duration-200" style={{ width: `${scanProgress}%` }}></div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Inline search bar */}
+              <div className="flex items-center justify-between px-4 py-2 border-b border-darkBorder bg-darkBg shrink-0">
+                <div className="flex items-center gap-2 w-full max-w-lg">
+                  <div className="relative w-full">
+                    <span className="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-gray-500">
+                      <Icon name="search" className="w-3.5 h-3.5" />
+                    </span>
+                    <input
+                      type="text"
+                      value={searchText}
+                      onChange={(e) => { setSearchText(e.target.value); setCurrentPage(1); }}
+                      placeholder="Filter device list by IP address, model type, serial, MAC, status..."
+                      className="w-full bg-darkSurface text-xs text-white border border-darkBorder rounded pl-8 pr-3 py-1.5 focus:outline-none focus:border-accent font-mono"
+                    />
+                    {searchText && (
+                      <button 
+                        onClick={() => setSearchText('')} 
+                        className="absolute inset-y-0 right-0 flex items-center pr-2.5 text-gray-500 hover:text-white"
+                      >
+                        <Icon name="close" className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                  <span className="text-[10px] text-gray-500 font-mono whitespace-nowrap uppercase">
+                    Showing {sortedDevices.length} of {devices.length}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-3">
+                  {selectedIds.length === 1 && (
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        onClick={() => {
+                          const selected = devices.find(d => d.id === selectedIds[0]);
+                          if (selected) setSelectedDeviceForModify(selected);
+                        }}
+                        className="flex items-center gap-1 px-2.5 py-1.5 text-xs text-accent bg-accent/10 border border-accent/30 rounded font-semibold hover:bg-accent/20"
+                      >
+                        <Icon name="edit" className="w-3 h-3" /> Modify Network
+                      </button>
+                      {devices.find(d => d.id === selectedIds[0])?.activated === 'No' && (
+                        <button
+                          onClick={() => {
+                            const selected = devices.find(d => d.id === selectedIds[0]);
+                            if (selected) setSelectedDeviceForActivation(selected);
+                          }}
+                          className="flex items-center gap-1 px-2.5 py-1.5 text-xs text-success bg-success/10 border border-success/30 rounded font-semibold hover:bg-success/20"
+                        >
+                          <Icon name="key" className="w-3 h-3" /> Activate Device
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Column Picker */}
+                  <div className="relative">
+                    <button
+                      onClick={() => setShowColPicker(!showColPicker)}
+                      className="p-1.5 text-gray-400 hover:text-white hover:bg-darkBorder/40 rounded border border-darkBorder bg-darkSurface"
+                      title="Toggle Table Columns"
+                    >
+                      <Icon name="settings" className="w-4 h-4" />
+                    </button>
+                    {showColPicker && (
+                      <div className="absolute right-0 mt-1.5 w-60 bg-darkSurface border border-darkBorder rounded shadow-xl z-50 flex flex-col p-3 max-h-96 overflow-y-auto">
+                        <div className="flex items-center justify-between pb-2 mb-2 border-b border-darkBorder">
+                          <span className="text-xs font-bold text-white uppercase">Visible Columns</span>
+                          <button 
+                            onClick={() => {
+                              const vis = {};
+                              COLUMNS.forEach(c => vis[c.key] = true);
+                              setColumnVisibility(vis);
+                            }}
+                            className="text-[10px] text-accent hover:underline"
+                          >
+                            Reset All
+                          </button>
+                        </div>
+                        <div className="space-y-1.5">
+                          {COLUMNS.map((col) => (
+                            <label key={col.key} className="flex items-center gap-2 text-xs text-gray-300 cursor-pointer hover:text-white py-0.5">
+                              <input
+                                type="checkbox"
+                                checked={!!columnVisibility[col.key]}
+                                disabled={col.key === 'id'}
+                                onChange={(e) => setColumnVisibility(prev => ({ ...prev, [col.key]: e.target.checked }))}
+                                className="rounded bg-darkBg border-darkBorder text-accent focus:ring-0 focus:ring-offset-0"
+                              />
+                              <span>{col.label}</span>
+                            </label>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* TABLE CONTAINER */}
+              <div className="flex-1 overflow-auto relative">
+                <table className="w-full text-left border-collapse table-fixed select-text">
+                  <thead className="sticky top-0 bg-darkSurface z-10 border-b border-darkBorder shadow-md">
+                    <tr>
+                      <th className="w-10 px-3 py-2.5 text-center">
+                        <input
+                          type="checkbox"
+                          onChange={handleSelectAll}
+                          checked={paginatedDevices.length > 0 && paginatedDevices.every(d => selectedIds.includes(d.id))}
+                          className="rounded bg-darkBg border-darkBorder text-accent focus:ring-0 focus:ring-offset-0 cursor-pointer"
+                        />
+                      </th>
+                      {COLUMNS.filter(col => columnVisibility[col.key]).map((col) => (
+                        <th
+                          key={col.key}
+                          style={{ width: columnWidths[col.key] || col.defaultWidth }}
+                          className="relative px-3 py-2.5 text-[10px] font-bold uppercase tracking-wider text-gray-400 hover:bg-darkBorder/30 cursor-pointer select-none"
+                          onClick={() => handleSort(col.key)}
+                        >
+                          <div className="flex items-center gap-1.5 truncate">
+                            <span>{col.label}</span>
+                            {sortConfig.key === col.key && (
+                              <span className="text-accent text-xs">
+                                {sortConfig.direction === 'asc' ? '↑' : '↓'}
+                              </span>
+                            )}
+                          </div>
+                          <span
+                            onMouseDown={(e) => handleMouseDown(e, col.key)}
+                            onClick={(e) => e.stopPropagation()}
+                            className={`resize-handle ${resizingCol === col.key ? 'resizing' : ''}`}
+                          />
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-darkBorder/40">
+                    {paginatedDevices.length > 0 ? (
+                      paginatedDevices.map((row) => {
+                        const isSelected = selectedIds.includes(row.id);
+                        
+                        let rowBorderColor = 'border-l-4 border-l-transparent';
+                        let rowBgClass = isSelected ? 'bg-[#58A6FF]/5 hover:bg-[#58A6FF]/10' : 'hover:bg-darkSurface/40';
+                        
+                        if (row.status === 'Offline') {
+                          rowBorderColor = 'border-l-4 border-l-danger';
+                          if (!isSelected) rowBgClass = 'bg-[#F85149]/2 hover:bg-[#F85149]/5 hover:bg-opacity-40';
+                        } else if (row.risk === 'High' || row.risk === 'Medium') {
+                          rowBorderColor = 'border-l-4 border-l-warning';
+                          if (!isSelected) rowBgClass = 'bg-[#D29922]/2 hover:bg-[#D29922]/5 hover:bg-opacity-40';
+                        } else if (row.status === 'Online') {
+                          rowBorderColor = 'border-l-4 border-l-success';
+                          if (!isSelected) rowBgClass = 'bg-[#3FB950]/2 hover:bg-[#3FB950]/5 hover:bg-opacity-40';
+                        }
+
+                        return (
+                          <tr
+                            key={row.id}
+                            onContextMenu={(e) => handleRowContextMenu(e, row)}
+                            className={`transition-colors text-xs font-mono select-text cursor-default ${rowBgClass}`}
+                          >
+                            <td className="px-3 py-2 text-center border-b border-darkBorder/30">
+                              <input
+                                type="checkbox"
+                                checked={isSelected}
+                                onChange={(e) => handleSelectRow(row.id, e.target.checked)}
+                                className="rounded bg-darkBg border-darkBorder text-accent focus:ring-0 cursor-pointer"
+                              />
+                            </td>
+                            
+                            {COLUMNS.filter(col => columnVisibility[col.key]).map((col) => {
+                              const value = row[col.key];
+                              
+                              let rendered = String(value ?? '');
+                              if (col.key === 'activated') {
+                                rendered = (
+                                  <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                                    value === 'Yes' 
+                                      ? 'bg-success/10 border border-success/30 text-success' 
+                                      : 'bg-danger/10 border border-danger/30 text-danger animate-pulse-fast'
+                                  }`}>
+                                    {value}
+                                  </span>
+                                );
+                              } else if (col.key === 'risk') {
+                                rendered = (
+                                  <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold uppercase ${
+                                    value === 'High' 
+                                      ? 'bg-danger/10 border border-danger/40 text-danger' 
+                                      : value === 'Medium'
+                                        ? 'bg-warning/10 border border-warning/40 text-warning'
+                                        : value === 'Low'
+                                          ? 'bg-accent/10 border border-accent/40 text-accent'
+                                          : 'bg-gray-600/10 border border-gray-600/30 text-gray-400'
+                                  }`}>
+                                    {value}
+                                  </span>
+                                );
+                              } else if (col.key === 'status') {
+                                rendered = (
+                                  <span className={`flex items-center gap-1.5 font-bold ${value === 'Online' ? 'text-success' : 'text-danger'}`}>
+                                    <span className={`w-1.5 h-1.5 rounded-full ${value === 'Online' ? 'bg-success' : 'bg-danger'}`}></span>
+                                    {value}
+                                  </span>
+                                );
+                              } else if (col.key === 'ipAddress') {
+                                rendered = (
+                                  <a 
+                                    href={`http://${row.ipAddress}:${row.httpPort}`} 
+                                    target="_blank" 
+                                    rel="noopener noreferrer" 
+                                    className="text-accent font-semibold hover:underline hover:text-white cursor-pointer"
+                                    onClick={(e) => e.stopPropagation()}
+                                  >
+                                    {value}
+                                  </a>
+                                );
+                              } else if (col.key === 'responseTime') {
+                                rendered = value > 0 ? `${value} ms` : 'N/A';
+                              }
+
+                              return (
+                                <td 
+                                  key={col.key} 
+                                  className={`px-3 py-2 truncate border-b border-darkBorder/30 max-w-0 ${col.key === 'id' ? 'font-bold' : ''} ${rowBorderColor}`}
+                                  title={String(value ?? '')}
+                                >
+                                  {rendered}
+                                </td>
+                              );
+                            })}
+                          </tr>
+                        );
+                      })
+                    ) : (
+                      <tr>
+                        <td colSpan={COLUMNS.filter(c => columnVisibility[c.key]).length + 1} className="py-20 text-center text-gray-500">
+                          <div className="flex flex-col items-center justify-center gap-3">
+                            <Icon name="shield-alert" className="w-8 h-8 text-gray-600" />
+                            <span className="text-sm font-semibold">No Active Network Devices Found</span>
+                            <p className="text-xs max-w-xs leading-relaxed text-gray-400">Make sure the IP/subnet configurations match your gateway or trigger manual scan.</p>
+                          </div>
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* FOOTER */}
+              <div className="flex items-center justify-between px-4 py-2 border-t border-darkBorder bg-darkSurface shrink-0">
+                <div className="flex items-center gap-2 text-xs text-gray-400">
+                  <span>Rows per page:</span>
+                  <select
+                    value={pageSize}
+                    onChange={(e) => { setPageSize(Number(e.target.value)); setCurrentPage(1); }}
+                    className="bg-darkBg border border-darkBorder rounded py-0.5 px-2 text-white font-semibold cursor-pointer"
+                  >
+                    <option value={10}>10</option>
+                    <option value={25}>25</option>
+                    <option value={50}>50</option>
+                    <option value={100}>100</option>
+                  </select>
+                </div>
+                
+                <div className="flex items-center gap-4 text-xs font-semibold text-gray-400">
+                  <span>Page {currentPage} of {totalPages}</span>
+                  <div className="flex items-center gap-1">
+                    <button
+                      onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
+                      disabled={currentPage === 1}
+                      className="p-1 rounded bg-darkBg border border-darkBorder text-gray-400 hover:text-white hover:bg-darkBorder/40 disabled:opacity-30 disabled:hover:text-gray-400 cursor-pointer"
+                    >
+                      <Icon name="chevron-left" className="w-4 h-4" />
+                    </button>
+                    <button
+                      onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
+                      disabled={currentPage === totalPages}
+                      className="p-1 rounded bg-darkBg border border-darkBorder text-gray-400 hover:text-white hover:bg-darkBorder/40 disabled:opacity-30 disabled:hover:text-gray-400 cursor-pointer"
+                    >
+                      <Icon name="chevron-right" className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+            </main>
+          </div>
+
+          {/* BOTTOM STATUS BAR */}
+          <footer className="h-8 border-t border-darkBorder bg-darkSurface flex items-center justify-between px-4 text-[11px] text-gray-400 font-mono shrink-0 select-none">
+            <div className="flex items-center gap-4">
+              <div className="flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-accent animate-pulse"></span>
+                <span>Range: <strong className="text-white">{startIp} - {endIp}</strong></span>
+              </div>
+              <span>|</span>
+              <span>Total Found: <strong className="text-white">{devices.length}</strong></span>
+              <span>|</span>
+              <span className="flex items-center gap-1">Online: <strong className="text-success">{activeCount}</strong></span>
+              <span>|</span>
+              <span className="flex items-center gap-1">Offline: <strong className="text-danger">{offlineCount}</strong></span>
+              <span>|</span>
+              <span className="flex items-center gap-1">High Risk: <strong className={highRiskCount > 0 ? 'text-warning animate-pulse-fast' : 'text-gray-400'}>{highRiskCount}</strong></span>
+            </div>
+
+            <div className="flex items-center gap-4">
+              <span>Scan speed: <strong className="text-white">{(scanDuration / 1000).toFixed(2)}s</strong></span>
+              <span>|</span>
+              <span>
+                Next Auto-Scan: <strong className={schedulerActive ? "text-success" : "text-gray-500"}>
+                  {schedulerActive ? formatTimeLeft(schedulerTimeLeft) : 'Paused'}
+                </strong>
+              </span>
+              <span>|</span>
+              <span>Last Scan: <strong className="text-white">{scanHistory[0]?.timestamp.split(' ')[1] || 'None'}</strong></span>
+            </div>
+          </footer>
+
+          {/* CONTEXT MENU */}
+          {contextMenu && (
+            <div
+              style={{ top: contextMenu.mouseY, left: contextMenu.mouseX }}
+              className="absolute bg-darkSurface border border-darkBorder text-xs rounded shadow-2xl z-50 w-52 overflow-hidden py-1"
+            >
+              <div className="px-3 py-1.5 border-b border-darkBorder text-[10px] text-gray-400 uppercase font-bold tracking-wider">
+                {contextMenu.device.ipAddress}
+              </div>
+              
+              <button 
+                onClick={() => handleContextAction('browse')}
+                className="w-full text-left px-3 py-1.5 hover:bg-darkBorder flex items-center gap-2 text-gray-200"
+              >
+                <Icon name="search" className="w-3.5 h-3.5 text-accent" />
+                Open in Browser
+              </button>
+              
+              <button 
+                onClick={() => handleContextAction('ping')}
+                className="w-full text-left px-3 py-1.5 hover:bg-darkBorder flex items-center gap-2 text-gray-200"
+              >
+                <Icon name="terminal" className="w-3.5 h-3.5 text-accent" />
+                Ping Device Host
+              </button>
+              
+              <button 
+                onClick={() => handleContextAction('copy-ip')}
+                className="w-full text-left px-3 py-1.5 hover:bg-darkBorder flex items-center gap-2 text-gray-200"
+              >
+                <Icon name="copy" className="w-3.5 h-3.5 text-accent" />
+                Copy IP Address
+              </button>
+              
+              <button 
+                onClick={() => handleContextAction('copy-mac')}
+                className="w-full text-left px-3 py-1.5 hover:bg-darkBorder flex items-center gap-2 text-gray-200"
+              >
+                <Icon name="copy" className="w-3.5 h-3.5 text-accent" />
+                Copy MAC Address
+              </button>
+
+              <div className="border-t border-darkBorder my-1"></div>
+
+              <button 
+                onClick={() => handleContextAction('modify')}
+                className="w-full text-left px-3 py-1.5 hover:bg-darkBorder flex items-center gap-2 text-white font-semibold bg-accent/5"
+              >
+                <Icon name="edit" className="w-3.5 h-3.5 text-accent" />
+                Modify IP Network Parameters
+              </button>
+
+              {contextMenu.device.activated === 'No' && (
+                <button 
+                  onClick={() => handleContextAction('activate')}
+                  className="w-full text-left px-3 py-1.5 hover:bg-darkBorder flex items-center gap-2 text-success font-semibold"
+                >
+                  <Icon name="key" className="w-3.5 h-3.5 text-success" />
+                  Activate Device
+                </button>
+              )}
+
+              <div className="border-t border-darkBorder my-1"></div>
+              
+              <button 
+                onClick={() => handleContextAction('remove')}
+                className="w-full text-left px-3 py-1.5 hover:bg-danger/10 hover:text-danger flex items-center gap-2 text-gray-400 font-medium"
+              >
+                <Icon name="trash" className="w-3.5 h-3.5" />
+                Remove from Cache
+              </button>
+            </div>
+          )}
+
+          {/* EXPORT MODAL */}
+          {showExportModal && (
+            <ExportModal 
+              onClose={() => setShowExportModal(false)}
+              onExport={handleExport}
+              selectedCount={selectedIds.length}
+              filteredCount={sortedDevices.length}
+            />
+          )}
+
+          {/* CALCULATOR MODAL */}
+          {showSubnetCalc && (
+            <SubnetCalculatorModal 
+              onClose={() => setShowSubnetCalc(false)}
+              initialSubnet={`${startIp}/24`}
+            />
+          )}
+
+          {/* HISTORY MODAL */}
+          {showHistoryModal && (
+            <HistoryTerminalModal
+              onClose={() => setShowHistoryModal(false)}
+              history={scanHistory}
+              onClearHistory={() => setScanHistory([])}
+              logs={consoleLogs}
+            />
+          )}
+
+          {/* IP NETWORK MODIFY PANEL */}
+          {selectedDeviceForModify && (
+            <ModifyNetworkPanel 
+              device={selectedDeviceForModify}
+              onClose={() => setSelectedDeviceForModify(null)}
+              onSubmit={handleModifyDeviceNetwork}
+            />
+          )}
+
+          {/* ACTIVATION MODAL */}
+          {selectedDeviceForActivation && (
+            <ActivationModal 
+              device={selectedDeviceForActivation}
+              onClose={() => setSelectedDeviceForActivation(null)}
+              onActivate={handleActivateDevice}
+            />
+          )}
+
+          {/* TOAST SYSTEM */}
+          <div className="fixed bottom-12 right-6 space-y-2 z-50 pointer-events-none max-w-sm">
+            {toasts.map((toast) => (
+              <div
+                key={toast.id}
+                className={`pointer-events-auto p-4 rounded shadow-2xl flex items-start gap-3 border transition-all duration-300 font-medium text-xs ${
+                  toast.type === 'success' 
+                    ? 'bg-[#161B22] border-success/30 text-[#C9D1D9] shadow-success/10' 
+                    : toast.type === 'warning'
+                      ? 'bg-[#161B22] border-warning/30 text-[#C9D1D9] shadow-warning/10'
+                      : toast.type === 'danger'
+                        ? 'bg-[#161B22] border-danger/30 text-[#C9D1D9] shadow-danger/10'
+                        : 'bg-[#161B22] border-darkBorder text-[#C9D1D9]'
+                }`}
+              >
+                {toast.type === 'success' && <span className="w-2.5 h-2.5 rounded-full bg-success mt-1 shrink-0"></span>}
+                {toast.type === 'warning' && <span className="w-2.5 h-2.5 rounded-full bg-warning mt-1 shrink-0"></span>}
+                {toast.type === 'danger' && <span className="w-2.5 h-2.5 rounded-full bg-danger mt-1 shrink-0"></span>}
+                {toast.type === 'info' && <span className="w-2.5 h-2.5 rounded-full bg-accent mt-1 shrink-0"></span>}
+                <div className="flex-1 leading-relaxed">{toast.message}</div>
+              </div>
+            ))}
+          </div>
+
+        </div>
+      );
+    }
+
+    // --- SUB-COMPONENTS (MODALS) ---
+    function ExportModal({ onClose, onExport, selectedCount, filteredCount }) {
+      const [format, setFormat] = useState('CSV');
+      const [scope, setScope] = useState('all');
+      const [filename, setFilename] = useState('CCTV_Scan_Report');
+      const [includeMetadata, setIncludeMetadata] = useState(true);
+      const [includeOffline, setIncludeOffline] = useState(true);
+      const [includeHeaders, setIncludeHeaders] = useState(true);
+
+      return (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 px-4">
+          <div className="bg-darkSurface border border-darkBorder rounded-lg w-full max-w-md overflow-hidden shadow-2xl">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-darkBorder">
+              <h3 className="text-sm font-bold uppercase text-white tracking-wider flex items-center gap-2">
+                <Icon name="export" className="w-4 h-4 text-accent" /> Export Device List
+              </h3>
+              <button onClick={onClose} className="text-gray-400 hover:text-white"><Icon name="close" className="w-5 h-5" /></button>
+            </div>
+            <div className="p-6 space-y-5">
+              
+              {/* Custom Filename Option */}
+              <div className="space-y-2">
+                <label className="text-xs font-bold text-gray-400 uppercase tracking-wider block">File Name</label>
+                <input
+                  type="text"
+                  value={filename}
+                  onChange={(e) => setFilename(e.target.value.replace(/[^a-zA-Z0-9_-]/g, ''))}
+                  className="w-full bg-darkBg border border-darkBorder rounded px-3 py-1.5 text-xs text-white focus:outline-none focus:border-accent font-mono"
+                  placeholder="e.g. CCTV_Scan_Report"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <label className="text-xs font-bold text-gray-400 uppercase tracking-wider">Format</label>
+                <div className="grid grid-cols-4 gap-2">
+                  {['CSV', 'Excel', 'JSON', 'PDF'].map((f) => (
+                    <button
+                      key={f}
+                      onClick={() => setFormat(f)}
+                      type="button"
+                      className={`py-2 rounded font-semibold text-xs border transition-colors ${
+                        format === f 
+                          ? 'bg-accent/10 border-accent text-accent' 
+                          : 'bg-darkBg border-darkBorder text-gray-400 hover:text-white'
+                      }`}
+                    >
+                      {f}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <label className="text-xs font-bold text-gray-400 uppercase tracking-wider">Export Scope</label>
+                <div className="space-y-2">
+                  <label className="flex items-center gap-3 text-xs text-gray-300 cursor-pointer">
+                    <input
+                      type="radio"
+                      name="scope"
+                      checked={scope === 'all'}
+                      onChange={() => setScope('all')}
+                      className="bg-darkBg border-darkBorder text-accent focus:ring-0"
+                    />
+                    <span>All Devices in Database</span>
+                  </label>
+                  <label className="flex items-center gap-3 text-xs text-gray-300 cursor-pointer">
+                    <input
+                      type="radio"
+                      name="scope"
+                      checked={scope === 'selected'}
+                      onChange={() => setScope('selected')}
+                      className="bg-darkBg border-darkBorder text-accent focus:ring-0"
+                    />
+                    <span>Selected Devices Only ({selectedCount})</span>
+                  </label>
+                  <label className="flex items-center gap-3 text-xs text-gray-300 cursor-pointer">
+                    <input
+                      type="radio"
+                      name="scope"
+                      checked={scope === 'filtered'}
+                      onChange={() => setScope('filtered')}
+                      className="bg-darkBg border-darkBorder text-accent focus:ring-0"
+                    />
+                    <span>Filtered/Visible Devices Only ({filteredCount})</span>
+                  </label>
+                </div>
+              </div>
+
+              <hr className="border-darkBorder" />
+
+              <div className="space-y-3">
+                <label className="text-xs font-bold text-gray-400 uppercase tracking-wider block">Include Options</label>
+                <div className="grid grid-cols-1 gap-2">
+                  <label className="flex items-center gap-2.5 text-xs text-gray-300 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={includeMetadata}
+                      onChange={(e) => setIncludeMetadata(e.target.checked)}
+                      className="rounded bg-darkBg border-darkBorder text-accent focus:ring-0"
+                    />
+                    <span>Include discovery scan metadata header</span>
+                  </label>
+                  <label className="flex items-center gap-2.5 text-xs text-gray-300 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={includeOffline}
+                      onChange={(e) => setIncludeOffline(e.target.checked)}
+                      className="rounded bg-darkBg border-darkBorder text-accent focus:ring-0"
+                    />
+                    <span>Include offline & unreachable hosts</span>
+                  </label>
+                  <label className="flex items-center gap-2.5 text-xs text-gray-300 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={includeHeaders}
+                      onChange={(e) => setIncludeHeaders(e.target.checked)}
+                      disabled={format === 'JSON'}
+                      className="rounded bg-darkBg border-darkBorder text-accent focus:ring-0 disabled:opacity-30"
+                    />
+                    <span>Include column header naming keys</span>
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 px-6 py-4 bg-darkBg border-t border-darkBorder">
+              <button
+                onClick={onClose}
+                type="button"
+                className="px-4 py-1.5 text-xs font-semibold text-gray-400 hover:text-white rounded border border-darkBorder bg-darkSurface"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={() => onExport({ format, scope, includeMetadata, includeOffline, includeHeaders, filename })}
+                type="button"
+                className="px-5 py-1.5 text-xs font-semibold bg-accent text-darkBg rounded hover:bg-opacity-90 active:scale-95"
+              >
+                Execute Export
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    function SubnetCalculatorModal({ onClose, initialSubnet }) {
+      const [subInput, setSubInput] = useState(initialSubnet);
+      
+      const details = useMemo(() => {
+        try {
+          const parts = subInput.split('/');
+          const ip = parts[0];
+          const cidr = parseInt(parts[1] || '24', 10);
+          
+          if (cidr < 0 || cidr > 32) throw new Error("Invalid CIDR");
+          
+          const ipParts = ip.split('.').map(p => {
+            const val = parseInt(p, 10);
+            if (isNaN(val) || val < 0 || val > 255) throw new Error("Invalid IP");
+            return val;
+          });
+          if (ipParts.length !== 4) throw new Error("Invalid IP format");
+
+          const maskVal = (0xffffffff << (32 - cidr)) >>> 0;
+          const maskParts = [
+            (maskVal >>> 24) & 0xff,
+            (maskVal >>> 16) & 0xff,
+            (maskVal >>> 8) & 0xff,
+            maskVal & 0xff
+          ];
+
+          const ipVal = ((ipParts[0] << 24) + (ipParts[1] << 16) + (ipParts[2] << 8) + ipParts[3]) >>> 0;
+          const netVal = (ipVal & maskVal) >>> 0;
+          const netParts = [
+            (netVal >>> 24) & 0xff,
+            (netVal >>> 16) & 0xff,
+            (netVal >>> 8) & 0xff,
+            netVal & 0xff
+          ];
+
+          const broadVal = (netVal | ~maskVal) >>> 0;
+          const broadParts = [
+            (broadVal >>> 24) & 0xff,
+            (broadVal >>> 16) & 0xff,
+            (broadVal >>> 8) & 0xff,
+            broadVal & 0xff
+          ];
+
+          const totalHosts = cidr === 32 ? 1 : cidr === 31 ? 2 : (2 ** (32 - cidr)) - 2;
+          
+          const startParts = [...netParts];
+          if (cidr <= 30) startParts[3] += 1;
+          
+          const endParts = [...broadParts];
+          if (cidr <= 30) endParts[3] -= 1;
+
+          return {
+            valid: true,
+            mask: maskParts.join('.'),
+            network: netParts.join('.'),
+            broadcast: broadParts.join('.'),
+            startIp: startParts.join('.'),
+            endIp: endParts.join('.'),
+            totalHosts
+          };
+        } catch (err) {
+          return { valid: false, error: err.message };
+        }
+      }, [subInput]);
+
+      return (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 px-4">
+          <div className="bg-darkSurface border border-darkBorder rounded-lg w-full max-w-md overflow-hidden shadow-2xl">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-darkBorder">
+              <h3 className="text-sm font-bold uppercase text-white tracking-wider flex items-center gap-2">
+                <Icon name="calculator" className="w-4 h-4 text-accent" /> Subnet IPv4 Calculator
+              </h3>
+              <button onClick={onClose} className="text-gray-400 hover:text-white"><Icon name="close" className="w-5 h-5" /></button>
+            </div>
+            <div className="p-6 space-y-5">
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-gray-400 uppercase tracking-wider">CIDR Subnet Target</label>
+                <input
+                  type="text"
+                  value={subInput}
+                  onChange={(e) => setSubInput(e.target.value)}
+                  className="w-full bg-darkBg text-sm text-accent font-mono border border-darkBorder rounded px-3 py-2 focus:outline-none focus:border-accent"
+                  placeholder="e.g. 192.168.1.0/24"
+                />
+              </div>
+
+              {details.valid ? (
+                <div className="bg-darkBg rounded border border-darkBorder p-4 space-y-2.5 text-xs font-mono">
+                  <div className="flex justify-between border-b border-darkBorder/40 pb-1.5">
+                    <span className="text-gray-500">Subnet Mask:</span>
+                    <span className="text-white font-semibold">{details.mask}</span>
+                  </div>
+                  <div className="flex justify-between border-b border-darkBorder/40 pb-1.5">
+                    <span className="text-gray-500">Network Address:</span>
+                    <span className="text-white font-semibold">{details.network}</span>
+                  </div>
+                  <div className="flex justify-between border-b border-darkBorder/40 pb-1.5">
+                    <span className="text-gray-500">Broadcast Address:</span>
+                    <span className="text-white font-semibold">{details.broadcast}</span>
+                  </div>
+                  <div className="flex justify-between border-b border-darkBorder/40 pb-1.5">
+                    <span className="text-gray-500">IP Start Range:</span>
+                    <span className="text-success font-semibold">{details.startIp}</span>
+                  </div>
+                  <div className="flex justify-between border-b border-darkBorder/40 pb-1.5">
+                    <span className="text-gray-500">IP End Range:</span>
+                    <span className="text-success font-semibold">{details.endIp}</span>
+                  </div>
+                  <div className="flex justify-between pt-0.5">
+                    <span className="text-gray-500">Total Valid Hosts:</span>
+                    <span className="text-accent font-semibold">{details.totalHosts}</span>
+                  </div>
+                </div>
+              ) : (
+                <div className="p-4 bg-danger/10 border border-danger/30 rounded text-xs text-danger font-semibold">
+                  Invalid subnet format. Format must be IP/CIDR (e.g., 192.168.1.0/24).
+                </div>
+              )}
+            </div>
+            <div className="flex items-center justify-end px-6 py-4 bg-darkBg border-t border-darkBorder">
+              <button
+                onClick={onClose}
+                className="px-5 py-1.5 text-xs font-semibold bg-accent text-darkBg rounded hover:bg-opacity-90 active:scale-95"
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    function HistoryTerminalModal({ onClose, history, onClearHistory, logs }) {
+      const [activeTab, setActiveTab] = useState('history');
+
+      return (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 px-4">
+          <div className="bg-darkSurface border border-darkBorder rounded-lg w-full max-w-2xl overflow-hidden shadow-2xl">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-darkBorder">
+              <div className="flex gap-4">
+                <button
+                  onClick={() => setActiveTab('history')}
+                  className={`text-sm font-bold uppercase tracking-wider pb-1.5 border-b-2 transition-colors ${
+                    activeTab === 'history' ? 'text-accent border-accent' : 'text-gray-400 border-transparent hover:text-white'
+                  }`}
+                >
+                  Scan History Cache
+                </button>
+                <button
+                  onClick={() => setActiveTab('logs')}
+                  className={`text-sm font-bold uppercase tracking-wider pb-1.5 border-b-2 transition-colors ${
+                    activeTab === 'logs' ? 'text-accent border-accent' : 'text-gray-400 border-transparent hover:text-white'
+                  }`}
+                >
+                  Real-time Console Logs
+                </button>
+              </div>
+              <button onClick={onClose} className="text-gray-400 hover:text-white"><Icon name="close" className="w-5 h-5" /></button>
+            </div>
+
+            <div className="p-6 h-96 overflow-y-auto bg-darkBg/30">
+              {activeTab === 'history' ? (
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs text-gray-500 font-mono">Last 10 subnet execution scan summaries</span>
+                    {history.length > 0 && (
+                      <button
+                        onClick={onClearHistory}
+                        className="text-xs text-danger font-semibold hover:underline flex items-center gap-1.5"
+                      >
+                        <Icon name="trash" className="w-3.5 h-3.5" /> Clear History
+                      </button>
+                    )}
+                  </div>
+                  
+                  {history.length > 0 ? (
+                    <div className="border border-darkBorder rounded overflow-hidden">
+                      <table className="w-full text-left text-xs font-mono">
+                        <thead className="bg-darkSurface text-gray-400 border-b border-darkBorder uppercase font-bold">
+                          <tr>
+                            <th className="px-4 py-2">Timestamp</th>
+                            <th className="px-4 py-2">Target Subnet</th>
+                            <th className="px-4 py-2">Found (Active)</th>
+                            <th className="px-4 py-2">Duration</th>
+                            <th className="px-4 py-2">Trigger</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-darkBorder/40">
+                          {history.map((h, i) => (
+                            <tr key={i} className="hover:bg-darkSurface/30 text-gray-300">
+                              <td className="px-4 py-2 text-white">{h.timestamp}</td>
+                              <td className="px-4 py-2 text-accent">{h.subnet}</td>
+                              <td className="px-4 py-2">{h.devicesFound} ({h.activeCount})</td>
+                              <td className="px-4 py-2">{h.duration}s</td>
+                              <td className="px-4 py-2">
+                                <span className={`px-1 rounded text-[10px] uppercase font-bold ${h.trigger === 'Auto' ? 'bg-success/10 border border-success/30 text-success' : 'bg-accent/10 border border-accent/30 text-accent'}`}>
+                                  {h.trigger}
+                                </span>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  ) : (
+                    <div className="text-center py-20 text-gray-500 text-xs">No scan history recorded yet. Complete a manual or auto scan.</div>
+                  )}
+                </div>
+              ) : (
+                <div className="bg-darkBg rounded border border-darkBorder p-4 font-mono text-xs text-success h-full overflow-y-auto space-y-1.5 shadow-inner leading-relaxed">
+                  {logs.length > 0 ? (
+                    logs.map((log, index) => (
+                      <div key={index} className="flex gap-2.5">
+                        <span className="text-gray-600 select-none">[{index + 1}]</span>
+                        <span>{log}</span>
+                      </div>
+                    ))
+                  ) : (
+                    <div className="text-center py-20 text-gray-600">No diagnostic console logs. Run a scanner discovery scan to see activities.</div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center justify-end px-6 py-4 bg-darkBg border-t border-darkBorder">
+              <button
+                onClick={onClose}
+                className="px-5 py-1.5 text-xs font-semibold bg-accent text-darkBg rounded hover:bg-opacity-90 active:scale-95"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    function ModifyNetworkPanel({ device, onClose, onSubmit }) {
+      const [dhcp, setDhcp] = useState(device.dhcp === 'Yes');
+      const [ipAddress, setIpAddress] = useState(device.ipAddress);
+      const [port, setPort] = useState(device.port);
+      const [subnetMask, setSubnetMask] = useState(device.subnetMask);
+      const [gateway, setGateway] = useState(device.gateway);
+      const [password, setPassword] = useState('');
+      const [pwdError, setPwdError] = useState('');
+
+      useEffect(() => {
+        if (dhcp) {
+          setIpAddress('192.168.1.188');
+          setGateway('192.168.1.1');
+          setSubnetMask('255.255.255.0');
+        }
+      }, [dhcp]);
+
+      const handleFormSubmit = (e) => {
+        e.preventDefault();
+        if (!password) {
+          setPwdError("Administrator activation password required.");
+          return;
+        }
+        if (password.length < 4) {
+          setPwdError("Incorrect authentication password for this device serial.");
+          return;
+        }
+        setPwdError("");
+        onSubmit({
+          id: device.id,
+          serialNo: device.deviceSerialNo,
+          ipAddress,
+          port,
+          subnetMask,
+          gateway,
+          dhcp
+        });
+      };
+
+      return (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 px-4">
+          <div className="bg-darkSurface border border-darkBorder rounded-lg w-full max-w-md overflow-hidden shadow-2xl">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-darkBorder">
+              <h3 className="text-sm font-bold uppercase text-white tracking-wider flex items-center gap-2">
+                <Icon name="edit" className="w-4 h-4 text-accent" /> Modify Network Parameters
+              </h3>
+              <button onClick={onClose} className="text-gray-400 hover:text-white"><Icon name="close" className="w-5 h-5" /></button>
+            </div>
+
+            <form onSubmit={handleFormSubmit}>
+              <div className="p-6 space-y-4">
+                <div className="bg-darkBg p-3 rounded border border-darkBorder/40 space-y-1">
+                  <span className="text-[10px] text-gray-500 font-bold uppercase">Target Device Serial No.</span>
+                  <div className="text-xs font-mono text-white truncate">{device.serialNo}</div>
+                </div>
+
+                <div className="flex items-center justify-between py-1">
+                  <span className="text-xs text-gray-300 font-bold uppercase">DHCP Auto Configuration</span>
+                  <button
+                    type="button"
+                    onClick={() => setDhcp(!dhcp)}
+                    className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none ${
+                      dhcp ? 'bg-success' : 'bg-darkBg border-darkBorder'
+                    }`}
+                  >
+                    <span
+                      className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ${
+                        dhcp ? 'translate-x-5' : 'translate-x-0'
+                      }`}
+                    />
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-1">
+                    <label className="text-[10px] text-gray-400 font-bold uppercase">IP Address</label>
+                    <input
+                      type="text"
+                      value={ipAddress}
+                      disabled={dhcp}
+                      onChange={(e) => setIpAddress(e.target.value)}
+                      className="w-full bg-darkBg text-xs text-white border border-darkBorder rounded px-2.5 py-2 focus:outline-none focus:border-accent font-mono disabled:opacity-50"
+                      required
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[10px] text-gray-400 font-bold uppercase">Port</label>
+                    <input
+                      type="text"
+                      value={port}
+                      onChange={(e) => setPort(e.target.value)}
+                      className="w-full bg-darkBg text-xs text-white border border-darkBorder rounded px-2.5 py-2 focus:outline-none focus:border-accent font-mono"
+                      required
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[10px] text-gray-400 font-bold uppercase">Subnet Mask</label>
+                    <input
+                      type="text"
+                      value={subnetMask}
+                      disabled={dhcp}
+                      onChange={(e) => setSubnetMask(e.target.value)}
+                      className="w-full bg-darkBg text-xs text-white border border-darkBorder rounded px-2.5 py-2 focus:outline-none focus:border-accent font-mono disabled:opacity-50"
+                      required
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[10px] text-gray-400 font-bold uppercase">Default Gateway</label>
+                    <input
+                      type="text"
+                      value={gateway}
+                      disabled={dhcp}
+                      onChange={(e) => setGateway(e.target.value)}
+                      className="w-full bg-darkBg text-xs text-white border border-darkBorder rounded px-2.5 py-2 focus:outline-none focus:border-accent font-mono disabled:opacity-50"
+                      required
+                    />
+                  </div>
+                </div>
+
+                <hr className="border-darkBorder" />
+
+                <div className="space-y-1.5">
+                  <label className="text-[10px] text-warning font-bold uppercase flex items-center gap-1">
+                    <Icon name="shield-alert" className="w-3.5 h-3.5" /> Device Admin Password
+                  </label>
+                  <input
+                    type="password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Enter password configured during activation"
+                    className="w-full bg-darkBg text-xs text-white border border-darkBorder rounded px-2.5 py-2 focus:outline-none focus:border-accent font-mono"
+                  />
+                  {pwdError && <span className="text-[10px] text-danger font-semibold block">{pwdError}</span>}
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 px-6 py-4 bg-darkBg border-t border-darkBorder">
+                <button
+                  onClick={onClose}
+                  type="button"
+                  className="px-4 py-1.5 text-xs font-semibold text-gray-400 hover:text-white rounded border border-darkBorder bg-darkSurface"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-1.5 text-xs font-semibold bg-accent text-darkBg rounded hover:bg-opacity-90 active:scale-95"
+                >
+                  Save Parameters
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      );
+    }
+
+    function ActivationModal({ device, onClose, onActivate }) {
+      const [password, setPassword] = useState('');
+      const [confirmPassword, setConfirmPassword] = useState('');
+      const [errorMsg, setErrorMsg] = useState('');
+
+      const handleActivationSubmit = (e) => {
+        e.preventDefault();
+        if (password.length < 8) {
+          setErrorMsg("Password must be at least 8 characters long for camera security.");
+          return;
+        }
+        if (password !== confirmPassword) {
+          setErrorMsg("Password confirmation mismatch.");
+          return;
+        }
+        setErrorMsg("");
+        onActivate(device.id);
+      };
+
+      return (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 px-4">
+          <div className="bg-darkSurface border border-darkBorder rounded-lg w-full max-w-md overflow-hidden shadow-2xl">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-darkBorder">
+              <h3 className="text-sm font-bold uppercase text-white tracking-wider flex items-center gap-2">
+                <Icon name="key" className="w-4 h-4 text-success" /> Activate New Device
+              </h3>
+              <button onClick={onClose} className="text-gray-400 hover:text-white"><Icon name="close" className="w-5 h-5" /></button>
+            </div>
+
+            <form onSubmit={handleActivationSubmit}>
+              <div className="p-6 space-y-4">
+                <div className="p-3 bg-warning/5 rounded border border-warning/20 text-xs leading-relaxed text-gray-300">
+                  <span className="text-warning font-bold uppercase block mb-1">Unactivated Status Detected</span>
+                  This device cannot be pinged or accessed over ONVIF until it has been activated by creating a secure password.
+                </div>
+
+                <div className="grid grid-cols-2 gap-4 bg-darkBg p-3 rounded border border-darkBorder/40 text-[11px] font-mono">
+                  <div>
+                    <span className="text-gray-500 block">IP Address:</span>
+                    <span className="text-white font-semibold">{device.ipAddress}</span>
+                  </div>
+                  <div>
+                    <span className="text-gray-500 block">Mac Address:</span>
+                    <span className="text-white font-semibold">{device.macAddress}</span>
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[10px] text-gray-400 font-bold uppercase">New Admin Password</label>
+                  <input
+                    type="password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Minimum 8 characters"
+                    className="w-full bg-darkBg text-xs text-white border border-darkBorder rounded px-2.5 py-2 focus:outline-none focus:border-accent font-mono"
+                    required
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[10px] text-gray-400 font-bold uppercase">Confirm Password</label>
+                  <input
+                    type="password"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder="Confirm admin password"
+                    className="w-full bg-darkBg text-xs text-white border border-darkBorder rounded px-2.5 py-2 focus:outline-none focus:border-accent font-mono"
+                    required
+                  />
+                </div>
+
+                {errorMsg && <span className="text-[11px] text-danger font-semibold block">{errorMsg}</span>}
+              </div>
+
+              <div className="flex items-center justify-end gap-2 px-6 py-4 bg-darkBg border-t border-darkBorder">
+                <button
+                  onClick={onClose}
+                  type="button"
+                  className="px-4 py-1.5 text-xs font-semibold text-gray-400 hover:text-white rounded border border-darkBorder bg-darkSurface"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-1.5 text-xs font-semibold bg-success text-darkBg rounded hover:bg-opacity-90 active:scale-95"
+                >
+                  Activate Device
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      );
+    }
+
+    const rootElement = document.getElementById("root");
+    const root = ReactDOM.createRoot(rootElement);
+    root.render(<App />);
+  </script>
+</body>
+</html>
